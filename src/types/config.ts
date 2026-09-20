@@ -1,0 +1,53 @@
+import type { ReceiptFieldDefinition } from "./receipt.js";
+
+export interface AppConfig {
+  app: { timezone: string; baseUrl: string };
+  telegram: { botToken: string; botUsername: string; webhookSecret: string };
+  mongo: {
+    uri: string;
+    databaseName: string;
+    collections: {
+      temples: string;
+      drafts: string;
+      receipts: string;
+      conversations: string;
+      views: string;
+      registrations: string;
+    };
+  };
+  google: {
+    clientId: string;
+    clientSecret: string;
+    refreshToken: string;
+    redirectUri: string;
+    scopes: string[];
+    tabs: { receipts: string; dashboard: string };
+    metadataHeaders: { code: string; loggedAt: string; delivered: string };
+  };
+  openRouter: {
+    apiKey: string;
+    model: string;
+    apiUrl: string;
+    referer: string;
+    appTitle: string;
+    basePrompt: string;
+  };
+  defaults: { receiptFields: ReceiptFieldDefinition[] };
+}
+
+export function validateConfig(config: AppConfig): AppConfig {
+  const required: Array<[string, string]> = [
+    ["TELEGRAM_BOT_TOKEN", config.telegram.botToken],
+    ["BOT_USERNAME", config.telegram.botUsername],
+    ["TELEGRAM_WEBHOOK_SECRET", config.telegram.webhookSecret],
+    ["APP_BASE_URL", config.app.baseUrl],
+    ["MONGODB_URI", config.mongo.uri],
+    ["GOOGLE_CLIENT_ID", config.google.clientId],
+    ["GOOGLE_CLIENT_SECRET", config.google.clientSecret],
+    ["GOOGLE_REFRESH_TOKEN", config.google.refreshToken],
+    ["OPENROUTER_API_KEY", config.openRouter.apiKey],
+  ];
+  const missing = required.filter(([, value]) => value.trim() === "").map(([name]) => name);
+  if (missing.length > 0) throw new Error(`Missing configuration: ${missing.join(", ")}`);
+  return config;
+}

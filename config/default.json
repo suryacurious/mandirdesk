@@ -1,0 +1,117 @@
+{
+  "appConfig": {
+    "app": {
+      "timezone": "Asia/Kolkata",
+      "baseUrl": ""
+    },
+    "telegram": {
+      "botToken": "",
+      "botUsername": "",
+      "webhookSecret": ""
+    },
+    "mongo": {
+      "uri": "",
+      "databaseName": "mandirdesk",
+      "collections": {
+        "temples": "temples",
+        "drafts": "receiptDrafts",
+        "receipts": "receipts",
+        "conversations": "conversationStates",
+        "views": "receiptViews",
+        "registrations": "registrationReservations"
+      }
+    },
+    "google": {
+      "clientId": "",
+      "clientSecret": "",
+      "refreshToken": "",
+      "redirectUri": "http://localhost:53682/oauth2callback",
+      "scopes": [
+        "https://www.googleapis.com/auth/spreadsheets",
+        "https://www.googleapis.com/auth/drive.file"
+      ],
+      "tabs": {
+        "receipts": "Receipts",
+        "dashboard": "Dashboard"
+      },
+      "metadataHeaders": {
+        "code": "Receipt Code",
+        "loggedAt": "Logged At",
+        "delivered": "Delivered"
+      }
+    },
+    "openRouter": {
+      "apiKey": "",
+      "model": "google/gemini-2.5-flash",
+      "apiUrl": "https://openrouter.ai/api/v1/chat/completions",
+      "referer": "https://mandirdesk.app",
+      "appTitle": "MandirDesk OCR",
+      "basePrompt": "Read the handwritten values on this Telugu or English temple receipt. Use printed labels only as anchors, never as extracted values. Return one JSON object. Preserve Telugu spelling, omit unreadable values, and never infer or invent data."
+    },
+    "defaults": {
+      "receiptFields": [
+        {
+          "key": "receiptNo",
+          "label": "Receipt No",
+          "type": "text",
+          "required": false,
+          "active": true,
+          "ocrHint": "handwritten receipt number beside the printed Telugu label నెం. near the top-left; it is often written in red",
+          "displayOrder": 0,
+          "sheetColumn": 3
+        },
+        {
+          "key": "date",
+          "label": "Date",
+          "type": "date",
+          "required": false,
+          "active": true,
+          "ocrHint": "handwritten date beside the printed Telugu label తేది at the top-right; normalize to DD/MM/YYYY only when unambiguous",
+          "displayOrder": 1,
+          "sheetColumn": 4
+        },
+        {
+          "key": "name",
+          "label": "Devotee Name",
+          "type": "text",
+          "required": false,
+          "active": true,
+          "ocrHint": "handwritten devotee name after the printed label శ్రీ/శ్రీమతి; preserve Telugu exactly",
+          "displayOrder": 2,
+          "sheetColumn": 5
+        },
+        {
+          "key": "gotram",
+          "label": "Gotram",
+          "type": "text",
+          "required": false,
+          "active": true,
+          "ocrHint": "handwritten gotram after the printed Telugu label గోత్రము; preserve Telugu exactly",
+          "displayOrder": 3,
+          "sheetColumn": 6
+        },
+        {
+          "key": "amount",
+          "label": "Amount",
+          "type": "money",
+          "required": true,
+          "active": true,
+          "ocrHint": "numeric handwritten INR amount inside the bottom box after రూ.; prefer this numeric box over the amount written in words",
+          "displayOrder": 4,
+          "sheetColumn": 7
+        },
+        {
+          "key": "paymentMode",
+          "label": "Payment Mode",
+          "type": "choice",
+          "required": true,
+          "active": true,
+          "ocrHint": "extract Cash or UPI only if explicitly handwritten; otherwise omit",
+          "choices": ["Cash", "UPI"],
+          "displayOrder": 5,
+          "sheetColumn": 8
+        }
+      ]
+    }
+  }
+}

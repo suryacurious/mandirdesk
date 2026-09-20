@@ -1,0 +1,20 @@
+{
+  "appConfig": {
+    "app": { "baseUrl": "https://example.test" },
+    "telegram": {
+      "botToken": "test-token",
+      "botUsername": "MandirDeskTestBot",
+      "webhookSecret": "test-secret"
+    },
+    "mongo": {
+      "uri": "mongodb://test.invalid",
+      "databaseName": "mandirdesk_test"
+    },
+    "google": {
+      "clientId": "test-client",
+      "clientSecret": "test-secret",
+      "refreshToken": "test-refresh"
+    },
+    "openRouter": { "apiKey": "test-key" }
+  }
+}

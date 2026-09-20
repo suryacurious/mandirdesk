@@ -1,0 +1,112 @@
+import type { Context } from "grammy";
+import type { ConversationFlavor } from "@grammyjs/conversations";
+import type { BotDependencies } from "./dependencies.js";
+import type { ReceiptDraft, Temple } from "../types/receipt.js";
+import { draftKeyboard, formatDraft, settingsKeyboard, settingsText } from "./presentation.js";
+
+export type AppContext = Context & ConversationFlavor<Context>;
+type ReplyOptions = NonNullable<Parameters<Context["reply"]>[1]>;
+export const CONVERSATIONS = ["register", "details", "photo", "editField", "addSchemaField", "editSchemaField"] as const;
+
+export class BotContext {
+  protected constructor(readonly raw: AppContext, protected readonly deps: BotDependencies) {}
+
+  static from(raw: AppContext, deps: BotDependencies): BotContext {
+    if (raw.chat?.type === "group" || raw.chat?.type === "supergroup") return new GroupContext(raw, deps);
+    if (raw.chat?.type === "private") return new PrivateContext(raw, deps);
+    return new BotContext(raw, deps);
+  }
+
+  get chatId(): string { return String(this.raw.chat?.id ?? ""); }
+  get userId(): string { return String(this.raw.from?.id ?? ""); }
+
+  reply(text: string, options: ReplyOptions = {}): Promise<unknown> {
+    const messageId = this.raw.msg?.message_id;
+    return this.raw.reply(text, {
+      ...options,
+      ...(messageId ? { reply_parameters: { message_id: messageId, allow_sending_without_reply: true } } : {}),
+    });
+  }
+
+  forceReply(text: string): Promise<unknown> { return this.reply(text, { reply_markup: { force_reply: true, selective: true } }); }
+
+  async isGroupAdmin(): Promise<boolean> {
+    const id = this.raw.from?.id;
+    if (!id || (this.raw.chat?.type !== "group" && this.raw.chat?.type !== "supergroup")) return false;
+    try {
+      const admins = await this.raw.getChatAdministrators();
+      return admins.some((member) => member.user.id === id && (member.status === "administrator" || member.status === "creator"));
+    } catch { return false; }
+  }
+
+  async canManage(draft: ReceiptDraft): Promise<boolean> { return draft.createdByUserId === this.userId || this.isGroupAdmin(); }
+}
+
+export class GroupContext extends BotContext {
+  async temple(): Promise<Temple | undefined> { return this.deps.templeService.findByGroup(this.chatId); }
+
+  async help(): Promise<unknown> {
+    const [temple, admin] = await Promise.all([this.temple(), this.isGroupAdmin()]);
+    if (!temple) return this.reply(admin
+      ? "This group is not registered. Use /register to set up its temple ledger."
+      : "This group is not registered. Ask a group admin to run /register.");
+    const commands = ["/adddetails — guided receipt entry", "/addphoto — read a receipt photo", "/status — today’s IST totals", "/help — show this guide"];
+    if (admin) commands.push("/settings — receipt fields and sheet settings");
+    return this.reply(commands.join("\n"));
+  }
+
+  async replaceConversation(name: typeof CONVERSATIONS[number], ...args: unknown[]): Promise<void> {
+    for (const conversation of CONVERSATIONS) await this.raw.conversation.exit(conversation);
+    await this.raw.conversation.enter(name, ...args);
+  }
+
+  async register(): Promise<unknown> {
+    if (!(await this.isGroupAdmin())) return this.reply("Only current Telegram group admins can register this group.");
+    if (await this.temple()) return this.reply("This group is already registered.");
+    return this.replaceConversation("register");
+  }
+
+  async addDetails(): Promise<unknown> {
+    if (!(await this.temple())) return this.reply("This group is not registered.");
+    await this.deps.drafts.deleteActiveForUser(this.chatId, this.userId);
+    return this.replaceConversation("details");
+  }
+
+  async addPhoto(): Promise<unknown> {
+    if (!(await this.temple())) return this.reply("This group is not registered.");
+    await this.deps.drafts.deleteActiveForUser(this.chatId, this.userId);
+    return this.replaceConversation("photo");
+  }
+
+  async status(): Promise<unknown> {
+    const temple = await this.temple();
+    if (!temple) return this.reply("This group is not registered.");
+    const totals = await this.deps.statusService.today(temple.id);
+    return this.reply(`Today (IST)\n\nCash: ₹${totals.totalCash.toLocaleString("en-IN")}\nUPI: ₹${totals.totalUpi.toLocaleString("en-IN")}\nTotal: ₹${totals.grandTotal.toLocaleString("en-IN")}`);
+  }
+
+  async settings(): Promise<unknown> {
+    if (!(await this.isGroupAdmin())) return this.reply("Only current Telegram group admins can change settings.");
+    const temple = await this.temple();
+    if (!temple) return this.reply("This group is not registered.");
+    return this.reply(settingsText(temple), { parse_mode: "HTML", reply_markup: settingsKeyboard(temple) });
+  }
+
+  async showDraft(draft: ReceiptDraft): Promise<unknown> {
+    return this.reply(formatDraft(draft), { parse_mode: "HTML", reply_markup: draftKeyboard(draft) });
+  }
+}
+
+export class PrivateContext extends BotContext {
+  async start(): Promise<unknown> {
+    const payload = typeof this.raw.match === "string" ? this.raw.match.trim() : "";
+    if (!payload) return this.reply("Scan a MandirDesk receipt QR to view your receipt.");
+    const { parseReceiptPayload } = await import("../integrations/qr");
+    const parsed = parseReceiptPayload(payload);
+    if (!parsed) return this.reply("This receipt link is invalid.");
+    const delivered = await this.deps.deliveryService.deliver(parsed.templeId, parsed.receiptCode, this.chatId);
+    if (!delivered) return this.reply("This receipt could not be found.");
+    const { formatReceipt } = await import("./presentation");
+    return this.reply(formatReceipt(delivered.temple, delivered.receipt), { parse_mode: "HTML" });
+  }
+}

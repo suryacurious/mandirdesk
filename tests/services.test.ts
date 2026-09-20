@@ -1,0 +1,171 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { readConfig } from "../src/load-config.js";
+import { OpenRouterReceiptReader } from "../src/integrations/openrouter.js";
+import type { Ledger, Identifier } from "../src/services/contracts.js";
+import { FixedClock } from "../src/services/clock.js";
+import { DeliveryService, ReceiptService, SchemaService, StatusService, TempleService } from "../src/services/mandirdesk.js";
+import {
+  MemoryConversationStateRepository,
+  MemoryDraftRepository,
+  MemoryReceiptRepository,
+  MemoryReceiptViewRepository,
+  MemoryRegistrationRepository,
+  MemoryTempleRepository,
+} from "../src/storage/memory.js";
+import { cloneSchema } from "../src/types/receipt-fields.js";
+import type { Receipt, ReceiptFieldDefinition, Temple } from "../src/types/receipt.js";
+
+const config = readConfig();
+
+class SequenceIdentifier implements Identifier {
+  private next = 0;
+  short(): string { return `identifier${++this.next}`; }
+}
+
+class FakeLedger implements Ledger {
+  appendCount = 0;
+  deliveredCount = 0;
+  schemaSyncCount = 0;
+  async createTempleLedger(): Promise<string> { return "sheet-1"; }
+  async appendReceiptIfAbsent(): Promise<void> { this.appendCount += 1; }
+  async markDelivered(): Promise<void> { this.deliveredCount += 1; }
+  async synchronizeSchema(): Promise<void> { this.schemaSyncCount += 1; }
+}
+
+const clock = () => new FixedClock("Asia/Kolkata", new Date("2026-09-20T04:30:00.000Z"));
+
+function temple(): Temple {
+  return {
+    id: "temple01",
+    groupChatId: "-1001",
+    name: "Sri Temple",
+    sheetId: "sheet-1",
+    ownerEmail: "owner@example.com",
+    schema: cloneSchema(config.defaults.receiptFields),
+    createdAt: new Date("2026-09-20T04:30:00.000Z"),
+  };
+}
+
+test("registration reservation prevents concurrent duplicate registration", async () => {
+  const temples = new MemoryTempleRepository();
+  const registrations = new MemoryRegistrationRepository();
+  const service = new TempleService(config, temples, registrations, new FakeLedger(), new SequenceIdentifier(), clock());
+  const results = await Promise.allSettled([
+    service.register("-1001", "1", "Temple", "one@example.com"),
+    service.register("-1001", "2", "Temple", "two@example.com"),
+  ]);
+  assert.equal(results.filter((result) => result.status === "fulfilled").length, 1);
+  assert.equal(results.filter((result) => result.status === "rejected").length, 1);
+  assert.equal((await temples.list()).length, 1);
+});
+
+test("draft replacement and schema snapshots persist without expiry", async () => {
+  const drafts = new MemoryDraftRepository();
+  const service = new ReceiptService(drafts, new MemoryReceiptRepository(), new FakeLedger(), new SequenceIdentifier(), clock());
+  const source = temple();
+  const first = await service.startDraft(source, "42", { amount: 101, paymentMode: "Cash" });
+  source.schema.fields[0]!.label = "Changed later";
+  assert.notEqual(first.schema.fields[0]!.label, source.schema.fields[0]!.label);
+  const second = await service.startDraft(source, "42", { amount: 202, paymentMode: "UPI" });
+  assert.equal(await drafts.find(first.id), undefined);
+  assert.ok(await drafts.find(second.id));
+  assert.equal("expiresAt" in second, false);
+});
+
+test("confirmation requires configured fields and is atomic", async () => {
+  const drafts = new MemoryDraftRepository();
+  const receipts = new MemoryReceiptRepository();
+  const ledger = new FakeLedger();
+  const service = new ReceiptService(drafts, receipts, ledger, new SequenceIdentifier(), clock());
+  const source = temple();
+  const incomplete = await service.startDraft(source, "42", { amount: 100 });
+  await assert.rejects(service.confirm(incomplete.id, source), /Payment Mode/);
+  await service.setValue(incomplete.id, "paymentMode", "Cash");
+  const results = await Promise.allSettled([service.confirm(incomplete.id, source), service.confirm(incomplete.id, source)]);
+  assert.equal(results.filter((result) => result.status === "fulfilled").length, 1);
+  assert.equal(ledger.appendCount, 1);
+  assert.equal(await drafts.find(incomplete.id), undefined);
+});
+
+test("schema editor preserves immutable type and Sheet column", async () => {
+  const temples = new MemoryTempleRepository();
+  const source = temple();
+  await temples.create(source);
+  const ledger = new FakeLedger();
+  const service = new SchemaService(temples, ledger);
+  const original = source.schema.fields.find((field) => field.key === "gotram")!;
+  const column = original.sheetColumn;
+  const type = original.type;
+  await service.rename(source, "gotram", "Gothram");
+  await service.move(source, "gotram", -1);
+  const changed = source.schema.fields.find((field) => field.key === "gotram")!;
+  assert.equal(changed.sheetColumn, column);
+  assert.equal(changed.type, type);
+  await assert.rejects(service.toggleActive(source, "amount"), /must remain active/);
+  await assert.rejects(service.toggleRequired(source, "paymentMode"), /must remain required/);
+});
+
+test("every QR view is recorded and delivery is marked once", async () => {
+  const temples = new MemoryTempleRepository();
+  const receipts = new MemoryReceiptRepository();
+  const views = new MemoryReceiptViewRepository();
+  const ledger = new FakeLedger();
+  const source = temple();
+  await temples.create(source);
+  const receipt: Receipt = {
+    code: "receipt01", templeId: source.id, groupChatId: source.groupChatId, sheetId: source.sheetId,
+    schema: source.schema, data: { values: { amount: 10, paymentMode: "Cash" } },
+    createdByUserId: "1", createdAt: clock().now(),
+  };
+  await receipts.createIfAbsent(receipt);
+  const service = new DeliveryService(temples, receipts, views, ledger, clock());
+  await service.deliver(source.id, receipt.code, "chat-a");
+  await service.deliver(source.id, receipt.code, "chat-a");
+  await service.deliver(source.id, receipt.code, "chat-b");
+  assert.equal(views.items.length, 3);
+  assert.equal(ledger.deliveredCount, 1);
+});
+
+test("IST status uses the injected clock", async () => {
+  const receipts = new MemoryReceiptRepository();
+  const source = temple();
+  const rows: Receipt[] = [
+    { code: "a", templeId: source.id, groupChatId: source.groupChatId, sheetId: source.sheetId, schema: source.schema, data: { values: { amount: 50, paymentMode: "Cash" } }, createdByUserId: "1", createdAt: new Date("2026-09-19T18:30:00.000Z") },
+    { code: "b", templeId: source.id, groupChatId: source.groupChatId, sheetId: source.sheetId, schema: source.schema, data: { values: { amount: 70, paymentMode: "UPI" } }, createdByUserId: "1", createdAt: new Date("2026-09-20T18:29:59.000Z") },
+    { code: "c", templeId: source.id, groupChatId: source.groupChatId, sheetId: source.sheetId, schema: source.schema, data: { values: { amount: 999, paymentMode: "Cash" } }, createdByUserId: "1", createdAt: new Date("2026-09-20T18:30:00.000Z") },
+  ];
+  for (const row of rows) await receipts.createIfAbsent(row);
+  assert.deepEqual(await new StatusService(receipts, clock()).today(source.id), { totalCash: 50, totalUpi: 70, grandTotal: 120 });
+});
+
+test("conversation checkpoints have no automatic expiry", async () => {
+  const states = new MemoryConversationStateRepository();
+  await states.write("-1001:42", { step: "amount" });
+  assert.deepEqual(await states.read("-1001:42"), { step: "amount" });
+  await states.delete("-1001:42");
+  assert.equal(await states.read("-1001:42"), undefined);
+});
+
+test("OCR returns partial data and converts failures into an empty draft input", async () => {
+  const originalFetch = globalThis.fetch;
+  try {
+    globalThis.fetch = async () => new Response(JSON.stringify({ choices: [{ message: { content: "{\"amount\":251,\"unknown\":\"x\"}" } }] }), { status: 200 });
+    const reader = new OpenRouterReceiptReader(config.openRouter);
+    assert.deepEqual(await reader.read(Buffer.from("image"), "image/jpeg", config.defaults.receiptFields), { amount: 251 });
+    globalThis.fetch = async () => new Response("bad gateway", { status: 502 });
+    assert.deepEqual(await reader.read(Buffer.from("image"), "image/jpeg", config.defaults.receiptFields), {});
+    globalThis.fetch = async () => new Response(JSON.stringify({ choices: [{ message: { content: "not-json" } }] }), { status: 200 });
+    assert.deepEqual(await reader.read(Buffer.from("image"), "image/jpeg", config.defaults.receiptFields), {});
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test("sample receipt fields contain the observed Telugu anchors", () => {
+  const hints = config.defaults.receiptFields.map((field: ReceiptFieldDefinition) => field.ocrHint).join(" ");
+  assert.match(hints, /నెం\./);
+  assert.match(hints, /తేది/);
+  assert.match(hints, /గోత్రము/);
+  assert.match(hints, /రూ\./);
+});

@@ -1,0 +1,27 @@
+{
+  "appConfig": {
+    "app": {
+      "baseUrl": "APP_BASE_URL"
+    },
+    "telegram": {
+      "botToken": "TELEGRAM_BOT_TOKEN",
+      "botUsername": "BOT_USERNAME",
+      "webhookSecret": "TELEGRAM_WEBHOOK_SECRET"
+    },
+    "mongo": {
+      "uri": "MONGODB_URI",
+      "databaseName": "MONGODB_DATABASE"
+    },
+    "google": {
+      "clientId": "GOOGLE_CLIENT_ID",
+      "clientSecret": "GOOGLE_CLIENT_SECRET",
+      "refreshToken": "GOOGLE_REFRESH_TOKEN",
+      "redirectUri": "GOOGLE_REDIRECT_URI"
+    },
+    "openRouter": {
+      "apiKey": "OPENROUTER_API_KEY",
+      "model": "OCR_MODEL",
+      "referer": "OPENROUTER_REFERER"
+    }
+  }
+}

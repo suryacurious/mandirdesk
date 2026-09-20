@@ -1,0 +1,148 @@
+import { Composer, InputFile } from "grammy";
+import type { BotDependencies } from "./dependencies.js";
+import type { AppContext } from "./context.js";
+import { BotContext, CONVERSATIONS, GroupContext } from "./context.js";
+import {
+  draftKeyboard, fieldPickerKeyboard, fieldSettingsKeyboard, formatDraft,
+  escapeHtml, settingsKeyboard, settingsText,
+} from "./presentation.js";
+import { receiptPayload } from "../integrations/qr.js";
+
+async function group(ctx: AppContext, deps: BotDependencies): Promise<GroupContext | undefined> {
+  const view = BotContext.from(ctx, deps);
+  return view instanceof GroupContext ? view : undefined;
+}
+
+async function replaceConversation(ctx: AppContext, name: typeof CONVERSATIONS[number], ...args: unknown[]): Promise<void> {
+  for (const id of CONVERSATIONS) await ctx.conversation.exit(id);
+  await ctx.conversation.enter(name, ...args);
+}
+
+export function callbacks(deps: BotDependencies): Composer<AppContext> {
+  const composer = new Composer<AppContext>();
+
+  composer.callbackQuery(/^draft_edit:(.+)$/, async (ctx) => {
+    const draft = await deps.drafts.find(ctx.match[1] ?? "");
+    const view = await group(ctx, deps);
+    if (!draft || !view || !(await view.canManage(draft))) return ctx.answerCallbackQuery({ text: "Not available." });
+    await ctx.editMessageText("Choose a field to edit:", { reply_markup: fieldPickerKeyboard(draft) });
+    await ctx.answerCallbackQuery();
+  });
+
+  composer.callbackQuery(/^draft_field:([^:]+):(\d+)$/, async (ctx) => {
+    const draft = await deps.drafts.find(ctx.match[1] ?? "");
+    const view = await group(ctx, deps);
+    const field = draft?.schema.fields.filter((item) => item.active).sort((a, b) => a.displayOrder - b.displayOrder)[Number(ctx.match[2])];
+    if (!draft || !field || !view || !(await view.canManage(draft))) return ctx.answerCallbackQuery({ text: "Not available." });
+    await ctx.answerCallbackQuery();
+    await replaceConversation(ctx, "editField", draft.id, field.key);
+  });
+
+  composer.callbackQuery(/^draft_mode:(.+)$/, async (ctx) => {
+    const draft = await deps.drafts.find(ctx.match[1] ?? "");
+    const view = await group(ctx, deps);
+    if (!draft || !view || !(await view.canManage(draft))) return ctx.answerCallbackQuery({ text: "Not available." });
+    const updated = await deps.receiptService.togglePaymentMode(draft.id);
+    if (!updated) return ctx.answerCallbackQuery({ text: "Not available." });
+    await ctx.editMessageText(formatDraft(updated), { parse_mode: "HTML", reply_markup: draftKeyboard(updated) });
+    await ctx.answerCallbackQuery({ text: `Payment mode: ${updated.data.values.paymentMode}` });
+  });
+
+  composer.callbackQuery(/^draft_discard:(.+)$/, async (ctx) => {
+    const draft = await deps.drafts.find(ctx.match[1] ?? "");
+    const view = await group(ctx, deps);
+    if (!draft || !view || !(await view.canManage(draft))) return ctx.answerCallbackQuery({ text: "Not available." });
+    await deps.receiptService.discard(draft.id);
+    await ctx.editMessageText("🗑 Receipt discarded.");
+    await ctx.answerCallbackQuery();
+  });
+
+  composer.callbackQuery(/^draft_confirm:(.+)$/, async (ctx) => {
+    const draft = await deps.drafts.find(ctx.match[1] ?? "");
+    const view = await group(ctx, deps);
+    if (!draft || !view || !(await view.canManage(draft))) return ctx.answerCallbackQuery({ text: "Not available." });
+    const temple = await deps.temples.findById(draft.templeId);
+    if (!temple) return ctx.answerCallbackQuery({ text: "Temple not found." });
+    await ctx.answerCallbackQuery({ text: "Saving…" });
+    try {
+      const receipt = await deps.receiptService.confirm(draft.id, temple);
+      await ctx.editMessageText(`✅ Saved receipt ${receipt.code}.`);
+      try {
+        const payload = receiptPayload(temple.id, receipt.code);
+        const image = await deps.qr.create(payload);
+        await ctx.replyWithPhoto(new InputFile(image, `receipt-${receipt.code}.png`), {
+          caption: `Scan to view receipt ${receipt.code}`,
+          reply_markup: { inline_keyboard: [[{ text: "Regenerate QR", callback_data: `receipt_qr:${temple.id}:${receipt.code}` }]] },
+        });
+      } catch {
+        await ctx.reply("Receipt saved, but QR generation failed.", {
+          reply_markup: { inline_keyboard: [[{ text: "Retry QR", callback_data: `receipt_qr:${temple.id}:${receipt.code}` }]] },
+        });
+      }
+    } catch (error) {
+      const message = error instanceof Error && error.message.startsWith("Missing required fields:")
+        ? error.message
+        : "Could not save the receipt. Please try again.";
+      await ctx.reply(message);
+    }
+  });
+
+  composer.callbackQuery(/^receipt_qr:([^:]+):([^:]+)$/, async (ctx) => {
+    const receipt = await deps.receipts.find(ctx.match[1] ?? "", ctx.match[2] ?? "");
+    const view = await group(ctx, deps);
+    if (!receipt || !view || (receipt.createdByUserId !== view.userId && !(await view.isGroupAdmin()))) return ctx.answerCallbackQuery({ text: "Not available." });
+    const image = await deps.qr.create(receiptPayload(receipt.templeId, receipt.code));
+    await ctx.replyWithPhoto(new InputFile(image, `receipt-${receipt.code}.png`), { caption: `Scan to view receipt ${receipt.code}` });
+    await ctx.answerCallbackQuery();
+  });
+
+  composer.callbackQuery("settings_add", async (ctx) => {
+    const view = await group(ctx, deps);
+    if (!view || !(await view.isGroupAdmin())) return ctx.answerCallbackQuery({ text: "Admins only." });
+    await ctx.answerCallbackQuery();
+    await replaceConversation(ctx, "addSchemaField");
+  });
+
+  composer.callbackQuery(/^settings_field:(\d+)$/, async (ctx) => {
+    const view = await group(ctx, deps);
+    const temple = await view?.temple();
+    if (!view || !temple || !(await view.isGroupAdmin())) return ctx.answerCallbackQuery({ text: "Admins only." });
+    const field = [...temple.schema.fields].sort((a, b) => a.displayOrder - b.displayOrder)[Number(ctx.match[1])];
+    if (!field) return ctx.answerCallbackQuery({ text: "Field not found." });
+    await ctx.editMessageText(`<b>${escapeHtml(field.label)}</b>\nType: ${escapeHtml(field.type)}\n${field.required ? "Required" : "Optional"}\n${field.active ? "Active" : "Inactive"}\nOCR: ${escapeHtml(field.ocrHint)}`, {
+      parse_mode: "HTML", reply_markup: fieldSettingsKeyboard(field),
+    });
+    await ctx.answerCallbackQuery();
+  });
+
+  composer.callbackQuery(/^settings_action:(rename|hint|required|active|up|down):(.+)$/, async (ctx) => {
+    const view = await group(ctx, deps);
+    const temple = await view?.temple();
+    if (!view || !temple || !(await view.isGroupAdmin())) return ctx.answerCallbackQuery({ text: "Admins only." });
+    const action = ctx.match[1] as "rename" | "hint" | "required" | "active" | "up" | "down";
+    const key = ctx.match[2] ?? "";
+    await ctx.answerCallbackQuery();
+    if (action === "rename" || action === "hint") return replaceConversation(ctx, "editSchemaField", action, key);
+    try {
+      if (action === "required") await deps.schemaService.toggleRequired(temple, key);
+      if (action === "active") await deps.schemaService.toggleActive(temple, key);
+      if (action === "up") await deps.schemaService.move(temple, key, -1);
+      if (action === "down") await deps.schemaService.move(temple, key, 1);
+      await ctx.editMessageText(settingsText(temple), { parse_mode: "HTML", reply_markup: settingsKeyboard(temple) });
+    } catch (error) {
+      const message = error instanceof Error && /^System fields must remain (required|active)$/.test(error.message)
+        ? error.message
+        : "Could not update the field. Please try again.";
+      await ctx.reply(message);
+    }
+  });
+
+  composer.callbackQuery("settings_back", async (ctx) => {
+    const view = await group(ctx, deps);
+    const temple = await view?.temple();
+    if (!view || !temple || !(await view.isGroupAdmin())) return ctx.answerCallbackQuery({ text: "Admins only." });
+    await ctx.editMessageText(settingsText(temple), { parse_mode: "HTML", reply_markup: settingsKeyboard(temple) });
+    await ctx.answerCallbackQuery();
+  });
+  return composer;
+}

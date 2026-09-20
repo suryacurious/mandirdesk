@@ -1,0 +1,40 @@
+{
+  "name": "mandirdesk",
+  "version": "1.0.0",
+  "type": "module",
+  "description": "Telegram receipt ledger for temple groups",
+  "packageManager": "npm@11.6.0",
+  "scripts": {
+    "dev": "vercel dev",
+    "deploy": "vercel --prod",
+    "build": "tsc --noEmit",
+    "test": "NODE_ENV=test node --import tsx --test tests/*.test.ts",
+    "typecheck": "tsc --noEmit",
+    "google:authorize": "node --env-file-if-exists=.env.local --import tsx setup/google-authorize.ts",
+    "setup:webhook": "node --env-file-if-exists=.env.local --import tsx setup/register-webhook.ts",
+    "sync:commands": "node --env-file-if-exists=.env.local --import tsx setup/sync-commands.ts",
+    "ocr:samples": "node --env-file-if-exists=.env.local --import tsx tests/manual/read-sample-receipts.ts",
+    "smoke:webhook": "node --import tsx tests/manual/smoke-webhook.ts",
+    "playground": "node --env-file-if-exists=.env.local --import tsx playground/index.ts"
+  },
+  "dependencies": {
+    "@grammyjs/conversations": "^2.1.1",
+    "@grammyjs/transformer-throttler": "^1.2.1",
+    "@vercel/functions": "^3.9.8",
+    "config": "^4.4.2",
+    "googleapis": "^144.0.0",
+    "grammy": "^1.21.1",
+    "mongodb": "^7.6.0",
+    "qrcode": "^1.5.4"
+  },
+  "devDependencies": {
+    "@types/config": "^3.3.5",
+    "@types/node": "^22.0.0",
+    "@types/qrcode": "^1.5.5",
+    "tsx": "^4.19.0",
+    "typescript": "^5.6.0"
+  },
+  "engines": {
+    "node": "22.x"
+  }
+}

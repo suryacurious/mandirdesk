@@ -1,0 +1,41 @@
+import type { AppConfig } from "../types/config.js";
+import type { BotDependencies } from "../telegram/dependencies.js";
+import { DeliveryService, ReceiptService, SchemaService, StatusService, TempleService } from "./mandirdesk.js";
+import {
+  MongoConversationStateRepository, MongoDatabase, MongoDraftRepository,
+  MongoReceiptRepository, MongoReceiptViewRepository, MongoRegistrationRepository,
+  MongoTempleRepository, RandomIdentifier,
+} from "../storage/mongo.js";
+import { GoogleLedger } from "../integrations/google-ledger.js";
+import { OpenRouterReceiptReader } from "../integrations/openrouter.js";
+import { TelegramQrGenerator } from "../integrations/qr.js";
+import { SystemClock } from "./clock.js";
+
+export interface Application { deps: BotDependencies; database: MongoDatabase }
+
+export function createApplication(config: AppConfig): Application {
+  const database = new MongoDatabase(config.mongo);
+  const names = config.mongo.collections;
+  const temples = new MongoTempleRepository(database, names.temples);
+  const registrations = new MongoRegistrationRepository(database, names.registrations);
+  const drafts = new MongoDraftRepository(database, names.drafts);
+  const receipts = new MongoReceiptRepository(database, names.receipts);
+  const views = new MongoReceiptViewRepository(database, names.views);
+  const conversations = new MongoConversationStateRepository(database, names.conversations);
+  const ids = new RandomIdentifier();
+  const clock = new SystemClock(config.app.timezone);
+  const ledger = new GoogleLedger(config.google, config.app.timezone);
+  const receiptReader = new OpenRouterReceiptReader(config.openRouter);
+  return {
+    database,
+    deps: {
+      config, temples, drafts, receipts, conversations, receiptReader,
+      qr: new TelegramQrGenerator(config.telegram.botUsername),
+      templeService: new TempleService(config, temples, registrations, ledger, ids, clock),
+      receiptService: new ReceiptService(drafts, receipts, ledger, ids, clock),
+      deliveryService: new DeliveryService(temples, receipts, views, ledger, clock),
+      statusService: new StatusService(receipts, clock),
+      schemaService: new SchemaService(temples, ledger),
+    },
+  };
+}
