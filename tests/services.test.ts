@@ -170,6 +170,22 @@ test("IST status uses the injected clock", async () => {
   assert.deepEqual(await new StatusService(receipts, clock()).today(source.id), { totalCash: 50, totalUpi: 70, grandTotal: 120 });
 });
 
+test("status reports seven IST days and selects one day's payment split", async () => {
+  const receipts = new MemoryReceiptRepository();
+  const source = temple();
+  const rows: Receipt[] = [
+    { code: "a", templeId: source.id, groupChatId: source.groupChatId, sheetId: source.sheetId, schema: source.schema, data: { values: { amount: 100, paymentMode: "Cash" } }, createdByUserId: "1", createdAt: new Date("2026-09-18T18:30:00.000Z") },
+    { code: "b", templeId: source.id, groupChatId: source.groupChatId, sheetId: source.sheetId, schema: source.schema, data: { values: { amount: 250, paymentMode: "UPI" } }, createdByUserId: "1", createdAt: new Date("2026-09-20T10:00:00.000Z") },
+  ];
+  for (const row of rows) await receipts.createIfAbsent(row);
+  const report = await new StatusService(receipts, clock()).report(source.id, "2026-09-19");
+  assert.equal(report.days.length, 7);
+  assert.equal(report.days[0]?.date, "2026-09-14");
+  assert.equal(report.days[6]?.date, "2026-09-20");
+  assert.deepEqual(report.selected.totals, { totalCash: 100, totalUpi: 0, grandTotal: 100 });
+  assert.deepEqual(report.periodTotal, { totalCash: 100, totalUpi: 250, grandTotal: 350 });
+});
+
 test("conversation checkpoints have no automatic expiry", async () => {
   const states = new MemoryConversationStateRepository();
   await states.write("-1001:42", { step: "amount" });

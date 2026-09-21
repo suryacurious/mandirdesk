@@ -5,6 +5,7 @@ import { BotContext, CONVERSATIONS, GroupContext } from "./context.js";
 import {
   draftKeyboard, fieldPickerKeyboard, fieldSettingsKeyboard, formatDraft,
   escapeHtml, settingsKeyboard, settingsText,
+  formatStatus, statusKeyboard,
 } from "./presentation.js";
 import { receiptPayload } from "../integrations/qr.js";
 
@@ -102,6 +103,22 @@ export function callbacks(deps: BotDependencies): Composer<AppContext> {
     const image = await deps.qr.create(receiptPayload(receipt.templeId, receipt.code));
     await ctx.replyWithPhoto(new InputFile(image, `receipt-${receipt.code}.png`), { caption: `Scan to view receipt ${receipt.code}` });
     await ctx.answerCallbackQuery();
+  });
+
+  composer.callbackQuery(/^status_day:(\d{4}-\d{2}-\d{2})$/, async (ctx) => {
+    const view = await group(ctx, deps);
+    const temple = await view?.temple();
+    if (!view || !temple) return ctx.answerCallbackQuery({ text: "Status is not available." });
+    try {
+      const report = await deps.statusService.report(temple.id, ctx.match[1]);
+      await ctx.editMessageText(formatStatus(report), {
+        parse_mode: "HTML",
+        reply_markup: statusKeyboard(report.days),
+      });
+      await ctx.answerCallbackQuery();
+    } catch {
+      await ctx.answerCallbackQuery({ text: "That date is not available." });
+    }
   });
 
   composer.callbackQuery("settings_add", async (ctx) => {

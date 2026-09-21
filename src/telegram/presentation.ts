@@ -1,5 +1,5 @@
 import { InlineKeyboard } from "grammy";
-import type { Receipt, ReceiptDraft, ReceiptFieldDefinition, Temple } from "../types/receipt.js";
+import type { DailyTotals, Receipt, ReceiptDraft, ReceiptFieldDefinition, StatusReport, Temple } from "../types/receipt.js";
 import { activeFields, missingRequiredFields } from "../types/receipt-fields.js";
 
 export function escapeHtml(value: unknown): string {
@@ -41,6 +41,35 @@ export function formatReceipt(temple: Temple, receipt: Receipt): string {
     .filter((field) => receipt.data.values[field.key] !== undefined && receipt.data.values[field.key] !== "")
     .map((field) => `<b>${escapeHtml(field.label)}:</b> ${escapeHtml(receipt.data.values[field.key])}`);
   return `🙏 <b>${escapeHtml(temple.name)}</b>\n\n${lines.join("\n")}\n\nReceipt code: <code>${escapeHtml(receipt.code)}</code>`;
+}
+
+function inr(value: number): string { return `₹${value.toLocaleString("en-IN", { maximumFractionDigits: 2 })}`; }
+
+function dateLabel(date: string, style: "short" | "long"): string {
+  const value = new Date(`${date}T12:00:00.000Z`);
+  return new Intl.DateTimeFormat("en-IN", style === "short"
+    ? { day: "2-digit", month: "short", timeZone: "UTC" }
+    : { day: "2-digit", month: "short", year: "numeric", timeZone: "UTC" }).format(value);
+}
+
+export function formatStatus(report: StatusReport): string {
+  const maximum = Math.max(0, ...report.days.map((day) => day.totals.grandTotal));
+  const graph = report.days.map((day) => {
+    const filled = day.totals.grandTotal > 0 && maximum > 0
+      ? Math.max(1, Math.round(day.totals.grandTotal / maximum * 10))
+      : 0;
+    return `${dateLabel(day.date, "short").padEnd(6)} ${"█".repeat(filled)}${"░".repeat(10 - filled)} ${inr(day.totals.grandTotal)}`;
+  }).join("\n");
+  return `<b>Collections · ${escapeHtml(dateLabel(report.selected.date, "long"))}</b>\n\nCash: <b>${inr(report.selected.totals.totalCash)}</b>\nUPI: <b>${inr(report.selected.totals.totalUpi)}</b>\nTotal: <b>${inr(report.selected.totals.grandTotal)}</b>\n\n<b>Last 7 days</b>\n<pre>${escapeHtml(graph)}</pre>7-day total: <b>${inr(report.periodTotal.grandTotal)}</b>`;
+}
+
+export function statusKeyboard(days: DailyTotals[]): InlineKeyboard {
+  const keyboard = new InlineKeyboard();
+  days.forEach((day, index) => {
+    keyboard.text(dateLabel(day.date, "short"), `status_day:${day.date}`);
+    if (index % 3 === 2) keyboard.row();
+  });
+  return keyboard;
 }
 
 export function settingsText(temple: Temple): string {

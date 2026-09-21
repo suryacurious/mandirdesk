@@ -8,6 +8,7 @@ import { parseReceiptPayload, receiptPayload } from "../src/integrations/qr.js";
 import { isReplacingFlowCommand } from "../src/telegram/index.js";
 import { datePickerKeyboard, isSingleEmail } from "../src/telegram/conversations.js";
 import { administratorInviteUrl, isAdministratorStatus, requireBotAdministrator } from "../src/telegram/group-access.js";
+import { formatStatus, statusKeyboard } from "../src/telegram/presentation.js";
 
 const dependencies = {} as BotDependencies;
 
@@ -124,6 +125,21 @@ test("registration accepts exactly one Google email", () => {
   assert.equal(isSingleEmail("owner@example.com"), true);
   assert.equal(isSingleEmail("one@example.com,two@example.com"), false);
   assert.equal(isSingleEmail("owner@example.com,"), false);
+});
+
+test("status presentation uses INR, a seven-day graph, and daily buttons", () => {
+  const days = Array.from({ length: 7 }, (_, index) => ({
+    date: `2026-09-${String(14 + index).padStart(2, "0")}`,
+    totals: { totalCash: index * 10, totalUpi: index * 20, grandTotal: index * 30 },
+  }));
+  const text = formatStatus({ selected: days[6]!, days, periodTotal: { totalCash: 210, totalUpi: 420, grandTotal: 630 } });
+  assert.match(text, /Cash: <b>₹60<\/b>/);
+  assert.match(text, /7-day total: <b>₹630<\/b>/);
+  assert.match(text, /█/);
+  assert.doesNotMatch(text, /Today \(IST\)/);
+  const callbacks = statusKeyboard(days).inline_keyboard.flat()
+    .map((button) => "callback_data" in button ? button.callback_data : undefined);
+  assert.deepEqual(callbacks, days.map((day) => `status_day:${day.date}`));
 });
 
 test("draft callbacks allow the sender or a current Telegram admin", async () => {

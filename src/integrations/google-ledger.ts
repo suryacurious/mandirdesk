@@ -87,7 +87,7 @@ export class GoogleLedger implements Ledger {
         data: [
           { range: `'${receipts}'!A1:${columnName(headers.length - 1)}1`, values: [headers] },
           { range: `'${this.config.tabs.dashboard}'!A1:B4`, values: [
-            ["Metric", "Today (IST)"],
+            ["Metric", "Today (INR)"],
             ["Cash", `=SUMIFS('${receipts}'!${amountColumn}:${amountColumn},'${receipts}'!${modeColumn}:${modeColumn},"Cash",'${receipts}'!B:B,">="&TODAY(),'${receipts}'!B:B,"<"&TODAY()+1)`],
             ["UPI", `=SUMIFS('${receipts}'!${amountColumn}:${amountColumn},'${receipts}'!${modeColumn}:${modeColumn},"UPI",'${receipts}'!B:B,">="&TODAY(),'${receipts}'!B:B,"<"&TODAY()+1)`],
             ["Grand Total", "=SUM(B2:B3)"],
@@ -122,11 +122,15 @@ export class GoogleLedger implements Ledger {
 
   async synchronizeSchema(temple: Temple): Promise<void> {
     const headers = this.headers(temple.schema.fields);
-    await this.sheets.spreadsheets.values.update({
+    await this.sheets.spreadsheets.values.batchUpdate({
       spreadsheetId: temple.sheetId,
-      range: `'${this.config.tabs.receipts}'!A1:${columnName(headers.length - 1)}1`,
-      valueInputOption: "RAW",
-      requestBody: { values: [headers] },
+      requestBody: {
+        valueInputOption: "RAW",
+        data: [
+          { range: `'${this.config.tabs.receipts}'!A1:${columnName(headers.length - 1)}1`, values: [headers] },
+          { range: `'${this.config.tabs.dashboard}'!B1`, values: [["Today (INR)"]] },
+        ],
+      },
     });
   }
 

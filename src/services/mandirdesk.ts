@@ -1,5 +1,5 @@
 import type { AppConfig } from "../types/config.js";
-import type { Receipt, ReceiptData, ReceiptDraft, ReceiptFieldDefinition, ReceiptFieldValue, Temple } from "../types/receipt.js";
+import type { DashboardTotals, Receipt, ReceiptData, ReceiptDraft, ReceiptFieldDefinition, ReceiptFieldValue, StatusReport, Temple } from "../types/receipt.js";
 import { activeFields, assertSchema, cloneSchema, missingRequiredFields, PAYMENT_MODE_KEY } from "../types/receipt-fields.js";
 import type {
   DraftRepository, Identifier, Ledger, ReceiptRepository, ReceiptViewRepository,
@@ -83,7 +83,10 @@ export class SchemaService {
     const additions = configuredFields
       .filter((configured) => !temple.schema.fields.some((field) => field.key === configured.key))
       .sort((a, b) => a.displayOrder - b.displayOrder);
-    if (additions.length === 0) return temple;
+    if (additions.length === 0) {
+      await this.ledger.synchronizeSchema(temple);
+      return temple;
+    }
     for (const configured of additions) {
       for (const field of temple.schema.fields) {
         if (field.displayOrder >= configured.displayOrder) field.displayOrder += 1;
@@ -222,9 +225,24 @@ export class DeliveryService {
 export class StatusService {
   constructor(private readonly receipts: ReceiptRepository, private readonly clock: Clock) {}
 
-  async today(templeId: string): Promise<{ totalCash: number; totalUpi: number; grandTotal: number }> {
-    const { from, to } = this.clock.todayRange();
+  async day(templeId: string, date: string): Promise<DashboardTotals> {
+    const { from, to } = this.clock.dayRange(date);
     return this.receipts.totals(templeId, from, to);
+  }
+
+  today(templeId: string): Promise<DashboardTotals> { return this.day(templeId, this.clock.dateKey()); }
+
+  async report(templeId: string, selectedDate?: string): Promise<StatusReport> {
+    const dates = this.clock.recentDateKeys(7);
+    const days = await Promise.all(dates.map(async (date) => ({ date, totals: await this.day(templeId, date) })));
+    const selected = days.find((day) => day.date === selectedDate)
+      ?? { date: selectedDate ?? this.clock.dateKey(), totals: await this.day(templeId, selectedDate ?? this.clock.dateKey()) };
+    const periodTotal = days.reduce<DashboardTotals>((total, day) => ({
+      totalCash: total.totalCash + day.totals.totalCash,
+      totalUpi: total.totalUpi + day.totals.totalUpi,
+      grandTotal: total.grandTotal + day.totals.grandTotal,
+    }), { totalCash: 0, totalUpi: 0, grandTotal: 0 });
+    return { selected, days, periodTotal };
   }
 }
 

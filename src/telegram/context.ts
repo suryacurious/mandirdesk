@@ -2,7 +2,7 @@ import type { Context } from "grammy";
 import type { ConversationFlavor } from "@grammyjs/conversations";
 import type { BotDependencies } from "./dependencies.js";
 import type { ReceiptDraft, Temple } from "../types/receipt.js";
-import { draftKeyboard, formatDraft, formatReceipt, settingsKeyboard, settingsText } from "./presentation.js";
+import { draftKeyboard, formatDraft, formatReceipt, formatStatus, settingsKeyboard, settingsText, statusKeyboard } from "./presentation.js";
 import { parseReceiptPayload } from "../integrations/qr.js";
 
 export type AppContext = Context & ConversationFlavor<Context>;
@@ -64,7 +64,7 @@ export class GroupContext extends BotContext {
     await this.deps.commandMenu.syncTemple(this.chatId).catch((error: unknown) => {
       console.error("Telegram command menu refresh failed", error instanceof Error ? error.message : "unknown error");
     });
-    const commands = ["/adddetails — guided receipt entry", "/addphoto — read a receipt photo", "/status — today’s IST totals", "/help — show this guide"];
+    const commands = ["/adddetails — guided receipt entry", "/addphoto — read a receipt photo", "/status — daily totals and 7-day graph", "/help — show this guide"];
     if (admin) commands.push("/settings — receipt fields and sheet settings");
     return this.reply(commands.join("\n"));
   }
@@ -95,8 +95,8 @@ export class GroupContext extends BotContext {
   async status(): Promise<unknown> {
     const temple = await this.temple();
     if (!temple) return this.reply("This group is not registered.");
-    const totals = await this.deps.statusService.today(temple.id);
-    return this.reply(`Today (IST)\n\nCash: ₹${totals.totalCash.toLocaleString("en-IN")}\nUPI: ₹${totals.totalUpi.toLocaleString("en-IN")}\nTotal: ₹${totals.grandTotal.toLocaleString("en-IN")}`);
+    const report = await this.deps.statusService.report(temple.id);
+    return this.reply(formatStatus(report), { parse_mode: "HTML", reply_markup: statusKeyboard(report.days) });
   }
 
   async settings(): Promise<unknown> {

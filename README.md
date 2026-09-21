@@ -22,6 +22,7 @@ Private `/start <payload>` opens a receipt from a QR or deep link. `/start` with
 - `/adddetails` asks for active fields in the temple’s configured order. Optional fields may be skipped.
 - Default receipt fields are defined in `config/default.json` under `defaults.receiptFields`, including their type, required/skippable state, prompt order, OCR hint, and stable Sheet column. Duration and Reason are optional defaults.
 - `/addphoto` builds the OCR prompt from the temple’s current field schema. Partial output is accepted. Network errors, invalid JSON, and unreadable photos produce an editable empty review instead of ending the flow.
+- `/status` shows the selected day’s Cash, UPI, and total collections in INR, a seven-day bar graph and total, and buttons for inspecting each day. Day boundaries use the configured IST timezone.
 - Every draft snapshots its schema version. Later field changes do not change existing drafts or receipts.
 - Amount and Payment Mode are permanent active, required fields. Admins may add, rename, require, deactivate, reactivate, and reorder other fields with `/settings`.
 - Field keys, types, and Sheet columns remain stable. Reordering changes prompts and receipt display without moving historical columns.
