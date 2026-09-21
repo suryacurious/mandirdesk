@@ -216,7 +216,13 @@ function registrationConversation(deps: BotDependencies) {
     }
     try {
       await conversation.external(() => deps.commandMenu.syncTemple(temple.groupChatId));
-      await conversation.external(() => deps.commandMenu.syncMember(temple.groupChatId, String(ctx.from?.id ?? ""), true, true));
+      await conversation.external(async () => {
+        const administrators = await ctx.api.getChatAdministrators(ctx.chat?.id ?? 0);
+        await Promise.all(administrators.map((member) =>
+          deps.commandMenu.clearMemberOverride(temple.groupChatId, String(member.user.id)),
+        ));
+        await deps.commandMenu.clearMemberOverride(temple.groupChatId, String(ctx.from?.id ?? ""));
+      });
     } catch (error) {
       console.error("Telegram command menu sync failed", error instanceof Error ? error.message : "unknown error");
     }

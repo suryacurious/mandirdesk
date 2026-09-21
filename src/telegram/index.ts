@@ -76,12 +76,7 @@ export function createBot(deps: BotDependencies, botInfo?: UserFromGetMe): Bot<A
     const user = ctx.from;
     if ((chatType === "group" || chatType === "supergroup") && ctx.chat && user) {
       try {
-        const [temple, member] = await Promise.all([
-          deps.temples.findByGroupChatId(String(ctx.chat.id)),
-          ctx.api.getChatMember(ctx.chat.id, user.id),
-        ]);
-        const administrator = isAdministratorStatus(member.status);
-        await deps.commandMenu.syncMember(String(ctx.chat.id), String(user.id), Boolean(temple), administrator);
+        await deps.commandMenu.clearMemberOverride(String(ctx.chat.id), String(user.id));
       } catch (error) {
         console.error("Telegram member role refresh failed", error instanceof Error ? error.message : "unknown error");
       }
@@ -119,9 +114,7 @@ export function createBot(deps: BotDependencies, botInfo?: UserFromGetMe): Bot<A
     const chatType = ctx.chat.type;
     if (chatType !== "group" && chatType !== "supergroup") return;
     const member = ctx.chatMember.new_chat_member;
-    const administrator = isAdministratorStatus(member.status);
-    const temple = await deps.temples.findByGroupChatId(String(ctx.chat.id));
-    await deps.commandMenu.syncMember(String(ctx.chat.id), String(member.user.id), Boolean(temple), administrator);
+    await deps.commandMenu.clearMemberOverride(String(ctx.chat.id), String(member.user.id));
   });
   bot.use(commands(deps));
   bot.use(callbacks(deps));

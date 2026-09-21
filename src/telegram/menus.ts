@@ -12,7 +12,7 @@ const SETTINGS_COMMAND = { command: "settings", description: "Receipt fields and
 
 export interface CommandMenu {
   syncTemple(groupChatId: string): Promise<void>;
-  syncMember(groupChatId: string, userId: string, registered: boolean, administrator: boolean): Promise<void>;
+  clearMemberOverride(groupChatId: string, userId: string): Promise<void>;
 }
 
 export class TelegramCommandMenu implements CommandMenu {
@@ -26,11 +26,8 @@ export class TelegramCommandMenu implements CommandMenu {
     return syncTempleCommands(this.api, groupChatId);
   }
 
-  syncMember(groupChatId: string, userId: string, registered: boolean, administrator: boolean): Promise<void> {
-    const commands = registered
-      ? [...REGISTERED_PUBLIC_COMMANDS, ...(administrator ? [SETTINGS_COMMAND] : [])]
-      : [HELP_COMMAND, ...(administrator ? [REGISTER_COMMAND] : [])];
-    return this.api.setMyCommands(commands, {
+  clearMemberOverride(groupChatId: string, userId: string): Promise<void> {
+    return this.api.deleteMyCommands({
       scope: { type: "chat_member", chat_id: Number(groupChatId), user_id: Number(userId) },
     }).then(() => undefined);
   }

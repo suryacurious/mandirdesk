@@ -48,7 +48,7 @@ export class GroupContext extends BotContext {
 
   async help(): Promise<unknown> {
     const [temple, admin] = await Promise.all([this.temple(), this.isGroupAdmin()]);
-    await this.deps.commandMenu.syncMember(this.chatId, this.userId, Boolean(temple), admin).catch((error: unknown) => {
+    await this.deps.commandMenu.clearMemberOverride(this.chatId, this.userId).catch((error: unknown) => {
       console.error("Telegram member command menu refresh failed", error instanceof Error ? error.message : "unknown error");
     });
     if (!temple) {

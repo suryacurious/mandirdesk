@@ -75,7 +75,7 @@ test("help remains useful to every user before registration", async () => {
   raw.reply = async (text: string) => { replies.push(text); return {} as never; };
   const deps = {
     templeService: { findByGroup: async () => undefined },
-    commandMenu: { syncMember: async () => undefined, syncTemple: async () => undefined },
+    commandMenu: { clearMemberOverride: async () => undefined, syncTemple: async () => undefined },
   } as unknown as BotDependencies;
   await (BotContext.from(raw, deps) as GroupContext).help();
   assert.match(replies[0] ?? "", /records temple receipts/);
@@ -160,18 +160,15 @@ test("registered menu synchronization sets member and administrator chat scopes"
   assert.deepEqual(calls[1]?.commands.map(({ command }) => command), ["help", "adddetails", "addphoto", "status", "settings"]);
 });
 
-test("member command scope follows the current registered-group role", async () => {
-  const calls: Array<{ commands: readonly { command: string }[]; scope: { type: string; chat_id?: number; user_id?: number } }> = [];
+test("legacy member command overrides are cleared so group scopes apply", async () => {
+  const calls: Array<{ scope: { type: string; chat_id?: number; user_id?: number } }> = [];
   const api = {
-    setMyCommands: async (commands: readonly { command: string }[], options: { scope: { type: string; chat_id?: number; user_id?: number } }) => {
-      calls.push({ commands, scope: options.scope });
+    deleteMyCommands: async (options: { scope: { type: string; chat_id?: number; user_id?: number } }) => {
+      calls.push({ scope: options.scope });
       return true;
     },
   };
   const menu = new TelegramCommandMenu(api as never);
-  await menu.syncMember("-5518491624", "687008264", true, true);
-  await menu.syncMember("-5518491624", "687008264", true, false);
-  assert.deepEqual(calls[0]?.commands.map(({ command }) => command), ["help", "adddetails", "addphoto", "status", "settings"]);
-  assert.deepEqual(calls[1]?.commands.map(({ command }) => command), ["help", "adddetails", "addphoto", "status"]);
-  assert.deepEqual(calls[1]?.scope, { type: "chat_member", chat_id: -5518491624, user_id: 687008264 });
+  await menu.clearMemberOverride("-5518491624", "687008264");
+  assert.deepEqual(calls[0]?.scope, { type: "chat_member", chat_id: -5518491624, user_id: 687008264 });
 });
