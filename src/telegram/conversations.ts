@@ -8,6 +8,15 @@ import { draftKeyboard, escapeHtml, formatDraft } from "./presentation.js";
 type ConversationContext = Context;
 type Handle = Conversation<Context, ConversationContext>;
 
+function telegramDisplayName(ctx: Context): string {
+  const name = [ctx.from?.first_name, ctx.from?.last_name].filter(Boolean).join(" ").trim();
+  return name || (ctx.from?.username ? `@${ctx.from.username}` : `Telegram user ${ctx.from?.id ?? ""}`);
+}
+
+export function isSingleEmail(value: string): boolean {
+  return /^[^\s,@]+@[^\s,@]+\.[^\s,@.]+$/.test(value);
+}
+
 function forceReplyOptions(ctx: Context) {
   const messageId = ctx.msg?.message_id;
   return {
@@ -196,7 +205,7 @@ function review(ctx: Context, draft: Awaited<ReturnType<BotDependencies["receipt
 function registrationConversation(deps: BotDependencies) {
   return async (conversation: Handle, ctx: Context): Promise<void> => {
     const name = await askText(conversation, ctx, "Send the temple name:");
-    const email = await askText(conversation, ctx, "Send the Google email that should receive edit access:", (value) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value));
+    const email = await askText(conversation, ctx, "Send one Google email that should receive edit access:", isSingleEmail);
     let temple;
     try {
       temple = await conversation.external(() => deps.templeService.register(String(ctx.chat?.id ?? ""), String(ctx.from?.id ?? ""), name, email));
@@ -224,7 +233,7 @@ function detailsConversation(deps: BotDependencies) {
     const draft = await conversation.external(async () => {
       const freshTemple = await deps.temples.findByGroupChatId(groupChatId);
       if (!freshTemple) throw new Error("Temple not found");
-      return deps.receiptService.startDraft(freshTemple, String(ctx.from?.id ?? ""), values);
+      return deps.receiptService.startDraft(freshTemple, String(ctx.from?.id ?? ""), telegramDisplayName(ctx), values);
     });
     await review(ctx, draft);
   };
@@ -258,7 +267,7 @@ function photoConversation(deps: BotDependencies) {
     const draft = await conversation.external(async () => {
       const freshTemple = await deps.temples.findByGroupChatId(String(ctx.chat?.id ?? ""));
       if (!freshTemple) throw new Error("Temple not found");
-      return deps.receiptService.startDraft(freshTemple, String(ctx.from?.id ?? ""), completedValues);
+      return deps.receiptService.startDraft(freshTemple, String(ctx.from?.id ?? ""), telegramDisplayName(ctx), completedValues);
     });
     await review(photoCtx, draft);
   };

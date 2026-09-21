@@ -20,10 +20,12 @@ Private `/start <payload>` opens a receipt from a QR or deep link. `/start` with
 ## Receipt behavior
 
 - `/adddetails` asks for active fields in the temple’s configured order. Optional fields may be skipped.
+- Default receipt fields are defined in `config/default.json` under `defaults.receiptFields`, including their type, required/skippable state, prompt order, OCR hint, and stable Sheet column. Duration and Reason are optional defaults.
 - `/addphoto` builds the OCR prompt from the temple’s current field schema. Partial output is accepted. Network errors, invalid JSON, and unreadable photos produce an editable empty review instead of ending the flow.
 - Every draft snapshots its schema version. Later field changes do not change existing drafts or receipts.
 - Amount and Payment Mode are permanent active, required fields. Admins may add, rename, require, deactivate, reactivate, and reorder other fields with `/settings`.
 - Field keys, types, and Sheet columns remain stable. Reordering changes prompts and receipt display without moving historical columns.
+- Each confirmed row records the Telegram display name of the person who created it in the configured `Added By` metadata column.
 - The command sender or a current Telegram group admin may edit, toggle payment mode, confirm, or discard a draft.
 - Confirmation appends idempotently by receipt code, saves the permanent receipt, deletes the draft, and posts a QR. A QR retry never repeats the ledger append.
 - Every successful private receipt view is stored permanently. The Sheet row is marked delivered after the first view. No devotee profile is created.

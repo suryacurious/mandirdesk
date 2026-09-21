@@ -39,7 +39,7 @@ export function createApplication(config: AppConfig): Application {
       receiptService: new ReceiptService(drafts, receipts, ledger, ids, clock),
       deliveryService: new DeliveryService(temples, receipts, views, ledger, clock),
       statusService: new StatusService(receipts, clock),
-      schemaService: new SchemaService(temples, ledger),
+      schemaService: new SchemaService(temples, ledger, [config.google.metadataColumns.addedBy]),
     },
   };
 }

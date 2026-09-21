@@ -14,5 +14,9 @@
   "sync-commands": {
     "description": "Synchronize Telegram command menus for global and registered-group scopes",
     "file": "vercel/sync-commands.ts"
+  },
+  "sync-default-fields": {
+    "description": "Add missing configured receipt fields to existing temples and Sheet headers",
+    "file": "onetime/sync-default-fields.ts"
   }
 }

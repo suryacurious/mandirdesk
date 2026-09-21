@@ -33,6 +33,7 @@ export interface ReceiptDraft {
   templeId: string;
   groupChatId: string;
   createdByUserId: string;
+  createdByName?: string;
   schema: ReceiptSchema;
   data: ReceiptData;
   status: DraftStatus;
@@ -48,6 +49,7 @@ export interface Receipt {
   schema: ReceiptSchema;
   data: ReceiptData;
   createdByUserId: string;
+  createdByName?: string;
   createdAt: Date;
   firstViewedAt?: Date;
 }

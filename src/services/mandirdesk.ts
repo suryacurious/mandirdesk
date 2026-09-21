@@ -1,5 +1,5 @@
 import type { AppConfig } from "../types/config.js";
-import type { Receipt, ReceiptData, ReceiptDraft, ReceiptFieldValue, Temple } from "../types/receipt.js";
+import type { Receipt, ReceiptData, ReceiptDraft, ReceiptFieldDefinition, ReceiptFieldValue, Temple } from "../types/receipt.js";
 import { activeFields, assertSchema, cloneSchema, missingRequiredFields, PAYMENT_MODE_KEY } from "../types/receipt-fields.js";
 import type {
   DraftRepository, Identifier, Ledger, ReceiptRepository, ReceiptViewRepository,
@@ -48,14 +48,18 @@ export class TempleService {
 }
 
 export class SchemaService {
-  constructor(private readonly temples: TempleRepository, private readonly ledger: Ledger) {}
+  constructor(
+    private readonly temples: TempleRepository,
+    private readonly ledger: Ledger,
+    private readonly reservedSheetColumns: readonly number[] = [],
+  ) {}
 
   async addField(temple: Temple, input: { label: string; type: "text" | "date" | "money" | "choice"; required: boolean; ocrHint: string; choices?: string[] }): Promise<Temple> {
     const keyBase = input.label.toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_|_$/g, "") || "field";
     let key = keyBase;
     let suffix = 2;
     while (temple.schema.fields.some((field) => field.key === key)) key = `${keyBase}_${suffix++}`;
-    const sheetColumn = Math.max(2, ...temple.schema.fields.map((field) => field.sheetColumn)) + 1;
+    const sheetColumn = this.nextSheetColumn(temple);
     const displayOrder = Math.max(-1, ...temple.schema.fields.map((field) => field.displayOrder)) + 1;
     temple.schema.fields.push({ key, label: input.label, type: input.type, required: input.required, active: true, ocrHint: input.ocrHint, displayOrder, sheetColumn, ...(input.choices ? { choices: input.choices } : {}) });
     return this.save(temple);
@@ -75,7 +79,41 @@ export class SchemaService {
     return this.save(temple);
   }
 
+  async addMissingConfiguredFields(temple: Temple, configuredFields: ReceiptFieldDefinition[]): Promise<Temple> {
+    const additions = configuredFields
+      .filter((configured) => !temple.schema.fields.some((field) => field.key === configured.key))
+      .sort((a, b) => a.displayOrder - b.displayOrder);
+    if (additions.length === 0) return temple;
+    for (const configured of additions) {
+      for (const field of temple.schema.fields) {
+        if (field.displayOrder >= configured.displayOrder) field.displayOrder += 1;
+      }
+      const occupied = new Set([
+        ...temple.schema.fields.map((field) => field.sheetColumn),
+        ...this.reservedSheetColumns,
+      ]);
+      const preferred = configured.sheetColumn;
+      const sheetColumn = occupied.has(preferred) ? this.nextSheetColumn(temple) : preferred;
+      temple.schema.fields.push({
+        ...configured,
+        displayOrder: configured.displayOrder,
+        sheetColumn,
+        ...(configured.choices ? { choices: [...configured.choices] } : {}),
+      });
+    }
+    return this.save(temple);
+  }
+
   private field(temple: Temple, key: string) { const field = temple.schema.fields.find((candidate) => candidate.key === key); if (!field) throw new Error("Field not found"); return field; }
+  private nextSheetColumn(temple: Temple): number {
+    const occupied = new Set([
+      ...temple.schema.fields.map((field) => field.sheetColumn),
+      ...this.reservedSheetColumns,
+    ]);
+    let candidate = Math.max(2, ...occupied) + 1;
+    while (occupied.has(candidate)) candidate += 1;
+    return candidate;
+  }
   private async save(temple: Temple): Promise<Temple> { assertSchema(temple.schema); temple.schema.version += 1; await this.ledger.synchronizeSchema(temple); await this.temples.update(temple); return temple; }
 }
 
@@ -88,7 +126,7 @@ export class ReceiptService {
     private readonly clock: Clock,
   ) {}
 
-  async startDraft(temple: Temple, userId: string, values: Partial<Record<string, ReceiptFieldValue>> = {}): Promise<ReceiptDraft> {
+  async startDraft(temple: Temple, userId: string, userName: string, values: Partial<Record<string, ReceiptFieldValue>> = {}): Promise<ReceiptDraft> {
     await this.drafts.deleteActiveForUser(temple.groupChatId, userId);
     const now = this.clock.now();
     const presentValues = Object.fromEntries(
@@ -96,7 +134,7 @@ export class ReceiptService {
     );
     const draft: ReceiptDraft = {
       id: this.ids.short(), receiptCode: this.ids.short(), templeId: temple.id,
-      groupChatId: temple.groupChatId, createdByUserId: userId,
+      groupChatId: temple.groupChatId, createdByUserId: userId, createdByName: userName,
       schema: cloneSchema(temple.schema.fields, temple.schema.version), data: { values: presentValues },
       status: "pending", createdAt: now, updatedAt: now,
     };
@@ -137,7 +175,9 @@ export class ReceiptService {
     const receipt: Receipt = {
       code: draft.receiptCode, templeId: draft.templeId, groupChatId: draft.groupChatId,
       sheetId: temple.sheetId, schema: draft.schema, data: draft.data,
-      createdByUserId: draft.createdByUserId, createdAt: this.clock.now(),
+      createdByUserId: draft.createdByUserId,
+      ...(draft.createdByName ? { createdByName: draft.createdByName } : {}),
+      createdAt: this.clock.now(),
     };
     try {
       await this.ledger.appendReceiptIfAbsent(temple, receipt);

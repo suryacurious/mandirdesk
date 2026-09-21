@@ -23,7 +23,8 @@ export interface AppConfig {
     redirectUri: string;
     scopes: string[];
     tabs: { receipts: string; dashboard: string };
-    metadataHeaders: { code: string; loggedAt: string; delivered: string };
+    metadataHeaders: { code: string; loggedAt: string; delivered: string; addedBy: string };
+    metadataColumns: { addedBy: number };
   };
   openRouter: {
     apiKey: string;

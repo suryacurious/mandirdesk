@@ -110,11 +110,12 @@ export class GoogleLedger implements Ledger {
   }
 
   private headers(fields: ReceiptFieldDefinition[]): string[] {
-    const size = Math.max(3, ...fields.map((field) => field.sheetColumn + 1));
+    const size = Math.max(3, this.config.metadataColumns.addedBy + 1, ...fields.map((field) => field.sheetColumn + 1));
     const headers = Array.from<string>({ length: size }).fill("");
     headers[0] = this.config.metadataHeaders.code;
     headers[1] = this.config.metadataHeaders.loggedAt;
     headers[2] = this.config.metadataHeaders.delivered;
+    headers[this.config.metadataColumns.addedBy] = this.config.metadataHeaders.addedBy;
     for (const field of fields) headers[field.sheetColumn] = field.active ? field.label : `${field.label} (Inactive)`;
     return headers;
   }
@@ -139,11 +140,12 @@ export class GoogleLedger implements Ledger {
       range: `'${this.config.tabs.receipts}'!A:A`,
     });
     if ((codes.data.values ?? []).some((row) => row[0] === receipt.code)) return;
-    const width = Math.max(3, ...receipt.schema.fields.map((field) => field.sheetColumn + 1));
+    const width = Math.max(3, this.config.metadataColumns.addedBy + 1, ...receipt.schema.fields.map((field) => field.sheetColumn + 1));
     const row = Array.from<string | number>({ length: width }).fill("");
     row[0] = receipt.code;
     row[1] = receipt.createdAt.getTime() / 86_400_000 + 25_569 + 5.5 / 24;
     row[2] = "N";
+    row[this.config.metadataColumns.addedBy] = receipt.createdByName ?? "";
     for (const field of receipt.schema.fields) row[field.sheetColumn] = receipt.data.values[field.key] ?? "";
     await this.sheets.spreadsheets.values.append({
       spreadsheetId: temple.sheetId,

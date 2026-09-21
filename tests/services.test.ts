@@ -25,10 +25,11 @@ class SequenceIdentifier implements Identifier {
 
 class FakeLedger implements Ledger {
   appendCount = 0;
+  lastReceipt: Receipt | undefined;
   deliveredCount = 0;
   schemaSyncCount = 0;
   async createTempleLedger(): Promise<string> { return "sheet-1"; }
-  async appendReceiptIfAbsent(): Promise<void> { this.appendCount += 1; }
+  async appendReceiptIfAbsent(_temple: Temple, receipt: Receipt): Promise<void> { this.appendCount += 1; this.lastReceipt = receipt; }
   async markDelivered(): Promise<void> { this.deliveredCount += 1; }
   async synchronizeSchema(): Promise<void> { this.schemaSyncCount += 1; }
 }
@@ -64,10 +65,11 @@ test("draft replacement and schema snapshots persist without expiry", async () =
   const drafts = new MemoryDraftRepository();
   const service = new ReceiptService(drafts, new MemoryReceiptRepository(), new FakeLedger(), new SequenceIdentifier(), clock());
   const source = temple();
-  const first = await service.startDraft(source, "42", { amount: 101, paymentMode: "Cash" });
+  const first = await service.startDraft(source, "42", "Test User", { amount: 101, paymentMode: "Cash" });
   source.schema.fields[0]!.label = "Changed later";
   assert.notEqual(first.schema.fields[0]!.label, source.schema.fields[0]!.label);
-  const second = await service.startDraft(source, "42", { amount: 202, paymentMode: "UPI" });
+  const second = await service.startDraft(source, "42", "Test User", { amount: 202, paymentMode: "UPI" });
+  assert.equal(second.createdByName, "Test User");
   assert.equal(await drafts.find(first.id), undefined);
   assert.ok(await drafts.find(second.id));
   assert.equal("expiresAt" in second, false);
@@ -79,12 +81,13 @@ test("confirmation requires configured fields and is atomic", async () => {
   const ledger = new FakeLedger();
   const service = new ReceiptService(drafts, receipts, ledger, new SequenceIdentifier(), clock());
   const source = temple();
-  const incomplete = await service.startDraft(source, "42", { amount: 100 });
+  const incomplete = await service.startDraft(source, "42", "Test User", { amount: 100 });
   await assert.rejects(service.confirm(incomplete.id, source), /Payment Mode/);
   await service.setValue(incomplete.id, "paymentMode", "Cash");
   const results = await Promise.allSettled([service.confirm(incomplete.id, source), service.confirm(incomplete.id, source)]);
   assert.equal(results.filter((result) => result.status === "fulfilled").length, 1);
   assert.equal(ledger.appendCount, 1);
+  assert.equal(ledger.lastReceipt?.createdByName, "Test User");
   assert.equal(await drafts.find(incomplete.id), undefined);
 });
 
@@ -104,6 +107,33 @@ test("schema editor preserves immutable type and Sheet column", async () => {
   assert.equal(changed.type, type);
   await assert.rejects(service.toggleActive(source, "amount"), /must remain active/);
   await assert.rejects(service.toggleRequired(source, "paymentMode"), /must remain required/);
+});
+
+test("configured receipt fields drive optional prompts and stable new Sheet columns", async () => {
+  const configured = config.defaults.receiptFields;
+  const duration = configured.find((field) => field.key === "duration");
+  const reason = configured.find((field) => field.key === "reason");
+  assert.deepEqual(duration && { type: duration.type, required: duration.required, column: duration.sheetColumn }, {
+    type: "text", required: false, column: 9,
+  });
+  assert.deepEqual(reason && { type: reason.type, required: reason.required, column: reason.sheetColumn }, {
+    type: "text", required: false, column: 10,
+  });
+
+  const temples = new MemoryTempleRepository();
+  const source = temple();
+  source.schema.fields = source.schema.fields.filter((field) => field.key !== "duration" && field.key !== "reason");
+  source.schema.fields.find((field) => field.key === "amount")!.displayOrder = 4;
+  source.schema.fields.find((field) => field.key === "paymentMode")!.displayOrder = 5;
+  await temples.create(source);
+  const service = new SchemaService(temples, new FakeLedger(), [config.google.metadataColumns.addedBy]);
+  await service.addMissingConfiguredFields(source, configured);
+  assert.deepEqual(
+    source.schema.fields.sort((a, b) => a.displayOrder - b.displayOrder).map(({ key }) => key),
+    ["receiptNo", "date", "name", "gotram", "duration", "reason", "amount", "paymentMode"],
+  );
+  await service.addField(source, { label: "Reference", type: "text", required: false, ocrHint: "reference" });
+  assert.equal(source.schema.fields.find((field) => field.key === "reference")?.sheetColumn, 12);
 });
 
 test("every QR view is recorded and delivery is marked once", async () => {

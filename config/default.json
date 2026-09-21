@@ -39,7 +39,11 @@
       "metadataHeaders": {
         "code": "Receipt Code",
         "loggedAt": "Logged At",
-        "delivered": "Delivered"
+        "delivered": "Delivered",
+        "addedBy": "Added By"
+      },
+      "metadataColumns": {
+        "addedBy": 11
       }
     },
     "openRouter": {
@@ -104,7 +108,7 @@
           "required": true,
           "active": true,
           "ocrHint": "numeric handwritten INR amount inside the bottom box after రూ.; prefer this numeric box over the amount written in words",
-          "displayOrder": 4,
+          "displayOrder": 6,
           "sheetColumn": 7
         },
         {
@@ -115,8 +119,28 @@
           "active": true,
           "ocrHint": "map handwritten నగదు, cash, or CASH to Cash; map handwritten UPI, PhonePe, GPay, Google Pay, Paytm, or a UPI reference to UPI; otherwise omit",
           "choices": ["Cash", "UPI"],
-          "displayOrder": 5,
+          "displayOrder": 7,
           "sheetColumn": 8
+        },
+        {
+          "key": "duration",
+          "label": "Duration",
+          "type": "text",
+          "required": false,
+          "active": true,
+          "ocrHint": "handwritten duration or number of days/hours in the receipt purpose details; preserve the written unit",
+          "displayOrder": 4,
+          "sheetColumn": 9
+        },
+        {
+          "key": "reason",
+          "label": "Reason",
+          "type": "text",
+          "required": false,
+          "active": true,
+          "ocrHint": "handwritten purpose or reason on the dotted line immediately before the printed Telugu text నిమిత్తం యిచ్చినారు; preserve Telugu exactly",
+          "displayOrder": 5,
+          "sheetColumn": 10
         }
       ]
     }

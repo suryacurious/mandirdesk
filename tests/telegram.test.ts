@@ -6,7 +6,7 @@ import { REGISTERED_PUBLIC_COMMANDS, TelegramCommandMenu } from "../src/telegram
 import type { ReceiptDraft } from "../src/types/receipt.js";
 import { parseReceiptPayload, receiptPayload } from "../src/integrations/qr.js";
 import { isReplacingFlowCommand } from "../src/telegram/index.js";
-import { datePickerKeyboard } from "../src/telegram/conversations.js";
+import { datePickerKeyboard, isSingleEmail } from "../src/telegram/conversations.js";
 import { administratorInviteUrl, isAdministratorStatus, requireBotAdministrator } from "../src/telegram/group-access.js";
 
 const dependencies = {} as BotDependencies;
@@ -118,6 +118,12 @@ test("date fields use a navigable selector with optional skip", () => {
   assert.ok(required.some((button) => "callback_data" in button && button.callback_data === "date_nav:2026-08"));
   assert.equal(required.some((button) => "callback_data" in button && button.callback_data === "date_skip"), false);
   assert.ok(optional.some((button) => "callback_data" in button && button.callback_data === "date_skip"));
+});
+
+test("registration accepts exactly one Google email", () => {
+  assert.equal(isSingleEmail("owner@example.com"), true);
+  assert.equal(isSingleEmail("one@example.com,two@example.com"), false);
+  assert.equal(isSingleEmail("owner@example.com,"), false);
 });
 
 test("draft callbacks allow the sender or a current Telegram admin", async () => {
