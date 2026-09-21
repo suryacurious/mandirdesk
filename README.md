@@ -37,7 +37,7 @@ Private `/start <payload>` opens a receipt from a QR or deep link. `/start` with
 | `src/types` | Temple, schema, draft, receipt, view, and application configuration types |
 | `src/services` | Registration, schema editing, receipt confirmation, delivery, status, clock, and dependency contracts |
 | `src/storage` | MongoDB production repositories and in-memory test repositories |
-| `src/integrations` | Google Sheets, OpenRouter, and QR adapters |
+| `src/integrations` | Google Sheets, Gemini/OpenRouter OCR, and QR adapters |
 | `src/telegram` | Context classes, conversations, commands, callbacks, menus, and message formatting |
 | `src/server` | Vercel webhook composition |
 | `config` | `config` npm module defaults, test overrides, and environment-variable mappings |
@@ -68,13 +68,13 @@ npm run playground
 
 It can verify MongoDB, Telegram, and Google OAuth; OCR one receipt from `images/`; and optionally create and share a real test spreadsheet.
 
-Run OCR against the example receipts in `images/` after setting `OPENROUTER_API_KEY`:
+Run OCR against the example receipts in `images/` after setting `GEMINI_API_KEY` (OpenRouter remains the fallback):
 
 ```bash
 npm run ocr:samples
 ```
 
-The test suite uses in-memory repository classes. It does not require MongoDB, Google, OpenRouter, or Telegram.
+The test suite uses in-memory repository classes. It does not require MongoDB, Google, Gemini, OpenRouter, or Telegram.
 
 Run `npm run test:integration` when `.env.local` is configured and Production is deployed. It verifies local Google OAuth, folder access, temporary spreadsheet creation/deletion, and the protected Production health path.
 
@@ -106,7 +106,7 @@ Hobby is intended for personal, non-commercial use. Use Vercel Pro or Railway wh
 
 Run `npm run setup -- push-vercel-env` to interactively update all Vercel Production variables or only one group. Secret values are sent through stdin and are never printed.
 
-The helper prints the refresh token once because that is its purpose. Application requests and logs never print Google, Telegram, MongoDB, or OpenRouter secrets.
+The helper prints the refresh token once because that is its purpose. Application requests and logs never print Google, Telegram, MongoDB, Gemini, or OpenRouter secrets.
 
 Google OAuth uses a client ID, client secret, and refresh token so MandirDesk can act as the signed-in Google account after one-time consent. The Drive folder ID selects where every ledger is created. Sheet tab names, headers, scopes, collection names, OCR instructions, and default receipt fields live in `config/default.json`; they are not deployment secrets.
 

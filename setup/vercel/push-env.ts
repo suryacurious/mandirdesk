@@ -3,7 +3,7 @@ import { stdin, stdout } from "node:process";
 import { createInterface } from "node:readline/promises";
 import { readConfig } from "../../src/load-config.js";
 
-type VariableGroup = "app" | "telegram" | "mongo" | "google" | "openrouter";
+type VariableGroup = "app" | "telegram" | "mongo" | "google" | "gemini" | "openrouter";
 
 interface VercelVariable {
   group: VariableGroup;
@@ -25,6 +25,8 @@ const variables: VercelVariable[] = [
   { group: "google", name: "GOOGLE_CLIENT_SECRET", value: config.google.clientSecret, secret: true },
   { group: "google", name: "GOOGLE_REFRESH_TOKEN", value: config.google.refreshToken, secret: true },
   { group: "google", name: "GOOGLE_DRIVE_FOLDER_ID", value: config.google.driveFolderId, secret: true },
+  { group: "gemini", name: "GEMINI_API_KEY", value: config.gemini.apiKey, secret: true },
+  { group: "gemini", name: "GEMINI_MODEL", value: config.gemini.model, secret: false },
   { group: "openrouter", name: "OPENROUTER_API_KEY", value: config.openRouter.apiKey, secret: true },
   { group: "openrouter", name: "OCR_MODEL", value: config.openRouter.model, secret: false },
   { group: "openrouter", name: "OCR_NUMERIC_MODEL", value: config.openRouter.numericModel, secret: false },
@@ -53,8 +55,9 @@ const choices: Array<{ key: string; group: VariableGroup | "all"; label: string 
   { key: "2", group: "google", label: "Google" },
   { key: "3", group: "telegram", label: "Telegram" },
   { key: "4", group: "mongo", label: "MongoDB" },
-  { key: "5", group: "openrouter", label: "OpenRouter" },
-  { key: "6", group: "app", label: "App" },
+  { key: "5", group: "gemini", label: "Gemini OCR" },
+  { key: "6", group: "openrouter", label: "OpenRouter fallback" },
+  { key: "7", group: "app", label: "App" },
 ];
 const terminal = createInterface({ input: stdin, output: stdout });
 
@@ -63,7 +66,7 @@ try {
   for (const choice of choices) console.log(`  ${choice.key}. ${choice.label}`);
   const answer = (await terminal.question("Selection: ")).trim().toLowerCase();
   const choice = choices.find((item) => item.key === answer || item.group === answer);
-  if (!choice) throw new Error("Choose 1-6 or enter a group name");
+  if (!choice) throw new Error("Choose 1-7 or enter a group name");
 
   const selected = choice.group === "all" ? variables : variables.filter((item) => item.group === choice.group);
   const missing = selected.filter((item) => item.value.trim() === "").map((item) => item.name);

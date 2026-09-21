@@ -6,6 +6,7 @@ import { google } from "googleapis";
 import { Api } from "grammy";
 import { GoogleLedger } from "../src/integrations/google-ledger.js";
 import { OpenRouterReceiptReader } from "../src/integrations/openrouter.js";
+import { FallbackReceiptReader, GeminiReceiptReader } from "../src/integrations/gemini.js";
 import { readConfig } from "../src/load-config.js";
 import { MongoDatabase } from "../src/storage/mongo.js";
 
@@ -17,7 +18,6 @@ const required = [
   ["GOOGLE_CLIENT_SECRET", config.google.clientSecret],
   ["GOOGLE_REFRESH_TOKEN", config.google.refreshToken],
   ["GOOGLE_DRIVE_FOLDER_ID", config.google.driveFolderId],
-  ["OPENROUTER_API_KEY", config.openRouter.apiKey],
 ] as const;
 const missing = required.filter(([, value]) => !value.trim()).map(([name]) => name);
 if (missing.length) throw new Error(`Add these values to .env.local first: ${missing.join(", ")}`);
@@ -44,7 +44,10 @@ async function readSampleReceipt(): Promise<void> {
   const name = (await readdir(directory)).find((entry) => /\.(jpe?g|png)$/i.test(entry));
   if (!name) throw new Error("No receipt image found in images/");
   const mimeType = name.toLowerCase().endsWith(".png") ? "image/png" : "image/jpeg";
-  const values = await new OpenRouterReceiptReader(config.openRouter)
+  const values = await new FallbackReceiptReader(
+    new GeminiReceiptReader(config.gemini),
+    new OpenRouterReceiptReader(config.openRouter),
+  )
     .read(await readFile(resolve(directory, name)), mimeType, config.defaults.receiptFields);
   console.log(`OCR result for ${name}:\n${JSON.stringify(values, null, 2)}`);
 }

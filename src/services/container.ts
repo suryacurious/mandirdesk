@@ -8,6 +8,7 @@ import {
 } from "../storage/mongo.js";
 import { GoogleLedger } from "../integrations/google-ledger.js";
 import { OpenRouterReceiptReader } from "../integrations/openrouter.js";
+import { FallbackReceiptReader, GeminiReceiptReader } from "../integrations/gemini.js";
 import { TelegramQrGenerator } from "../integrations/qr.js";
 import { SystemClock } from "./clock.js";
 import { Api } from "grammy";
@@ -27,7 +28,10 @@ export function createApplication(config: AppConfig): Application {
   const ids = new RandomIdentifier();
   const clock = new SystemClock(config.app.timezone);
   const ledger = new GoogleLedger(config.google, config.app.timezone);
-  const receiptReader = new OpenRouterReceiptReader(config.openRouter);
+  const receiptReader = new FallbackReceiptReader(
+    new GeminiReceiptReader(config.gemini),
+    new OpenRouterReceiptReader(config.openRouter),
+  );
   const commandMenu = new TelegramCommandMenu(new Api(config.telegram.botToken));
   const groupMigration = new MongoGroupMigration(database, names);
   return {

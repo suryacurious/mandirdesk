@@ -19,6 +19,10 @@
       "refreshToken": "GOOGLE_REFRESH_TOKEN",
       "driveFolderId": "GOOGLE_DRIVE_FOLDER_ID"
     },
+    "gemini": {
+      "apiKey": "GEMINI_API_KEY",
+      "model": "GEMINI_MODEL"
+    },
     "openRouter": {
       "apiKey": "OPENROUTER_API_KEY",
       "model": "OCR_MODEL",

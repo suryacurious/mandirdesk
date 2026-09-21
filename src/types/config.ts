@@ -26,6 +26,15 @@ export interface AppConfig {
     metadataHeaders: { code: string; loggedAt: string; delivered: string; addedBy: string };
     metadataColumns: { addedBy: number };
   };
+  gemini: {
+    apiKey: string;
+    model: string;
+    apiUrl: string;
+    basePrompt: string;
+    requestTimeoutMs: number;
+    temperature: number;
+    maxTokens: number;
+  };
   openRouter: {
     apiKey: string;
     model: string;

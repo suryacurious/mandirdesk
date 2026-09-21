@@ -17,6 +17,7 @@
       "refreshToken": "test-refresh",
       "driveFolderId": "test-folder"
     },
+    "gemini": { "apiKey": "test-key" },
     "openRouter": { "apiKey": "test-key" }
   }
 }

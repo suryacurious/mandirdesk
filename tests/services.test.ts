@@ -2,7 +2,8 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { readConfig } from "../src/load-config.js";
 import { OpenRouterReceiptReader } from "../src/integrations/openrouter.js";
-import type { Ledger, Identifier } from "../src/services/contracts.js";
+import { FallbackReceiptReader, GeminiReceiptReader, ReceiptReaderUnavailableError } from "../src/integrations/gemini.js";
+import type { Ledger, Identifier, ReceiptReader } from "../src/services/contracts.js";
 import { FixedClock } from "../src/services/clock.js";
 import { DeliveryService, ReceiptService, SchemaService, StatusService, TempleService } from "../src/services/mandirdesk.js";
 import {
@@ -205,6 +206,33 @@ test("OCR accepts nested labels and normalizes printed money notation", async ()
   } finally {
     globalThis.fetch = originalFetch;
   }
+});
+
+test("Gemini OCR parses configured fields from an image response", async () => {
+  const originalFetch = globalThis.fetch;
+  try {
+    globalThis.fetch = async () => new Response(JSON.stringify({
+      candidates: [{ content: { parts: [{ text: "{\"receiptNo\":\"77\",\"amount\":951,\"paymentMode\":\"Cash\"}" }] } }],
+    }), { status: 200 });
+    const reader = new GeminiReceiptReader(config.gemini);
+    assert.deepEqual(await reader.read(Buffer.from("image"), "image/jpeg", config.defaults.receiptFields), {
+      receiptNo: "77", amount: 951, paymentMode: "Cash",
+    });
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test("OCR falls back only when the primary provider is unavailable", async () => {
+  let fallbackCalls = 0;
+  const partial: ReceiptReader = { read: async () => ({ receiptNo: "77" }) };
+  const fallback: ReceiptReader = { read: async () => { fallbackCalls += 1; return { amount: 951 }; } };
+  const fields = config.defaults.receiptFields;
+  assert.deepEqual(await new FallbackReceiptReader(partial, fallback).read(Buffer.from("image"), "image/jpeg", fields), { receiptNo: "77" });
+  assert.equal(fallbackCalls, 0);
+  const unavailable: ReceiptReader = { read: async () => { throw new ReceiptReaderUnavailableError("HTTP 429"); } };
+  assert.deepEqual(await new FallbackReceiptReader(unavailable, fallback).read(Buffer.from("image"), "image/jpeg", fields), { amount: 951 });
+  assert.equal(fallbackCalls, 1);
 });
 
 test("sample receipt fields contain the observed Telugu anchors", () => {
