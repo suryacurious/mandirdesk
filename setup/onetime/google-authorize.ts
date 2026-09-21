@@ -1,6 +1,6 @@
 import { createServer } from "node:http";
 import { google } from "googleapis";
-import { readConfig } from "../src/load-config.js";
+import { readConfig } from "../../src/load-config.js";
 
 const config = readConfig();
 

@@ -18,8 +18,9 @@ export function formatDraft(draft: ReceiptDraft): string {
 
 export function draftKeyboard(draft: ReceiptDraft): InlineKeyboard {
   const complete = missingRequiredFields(draft.schema, draft.data.values).length === 0;
+  const hasUnanswered = activeFields(draft.schema).some((field) => draft.data.values[field.key] === undefined);
   const keyboard = new InlineKeyboard()
-    .text("✏️ Edit field", `draft_edit:${draft.id}`)
+    .text(hasUnanswered ? "🧩 Complete missing" : "✏️ Edit field", `draft_edit:${draft.id}`)
     .text("💵 Cash ↔ UPI", `draft_mode:${draft.id}`).row();
   if (complete) keyboard.text("✅ Confirm", `draft_confirm:${draft.id}`);
   else keyboard.text("🧩 Complete required", `draft_edit:${draft.id}`);

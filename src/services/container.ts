@@ -4,12 +4,14 @@ import { DeliveryService, ReceiptService, SchemaService, StatusService, TempleSe
 import {
   MongoConversationStateRepository, MongoDatabase, MongoDraftRepository,
   MongoReceiptRepository, MongoReceiptViewRepository, MongoRegistrationRepository,
-  MongoTempleRepository, RandomIdentifier,
+  MongoTempleRepository, RandomIdentifier, MongoGroupMigration,
 } from "../storage/mongo.js";
 import { GoogleLedger } from "../integrations/google-ledger.js";
 import { OpenRouterReceiptReader } from "../integrations/openrouter.js";
 import { TelegramQrGenerator } from "../integrations/qr.js";
 import { SystemClock } from "./clock.js";
+import { Api } from "grammy";
+import { TelegramCommandMenu } from "../telegram/menus.js";
 
 export interface Application { deps: BotDependencies; database: MongoDatabase }
 
@@ -26,10 +28,12 @@ export function createApplication(config: AppConfig): Application {
   const clock = new SystemClock(config.app.timezone);
   const ledger = new GoogleLedger(config.google, config.app.timezone);
   const receiptReader = new OpenRouterReceiptReader(config.openRouter);
+  const commandMenu = new TelegramCommandMenu(new Api(config.telegram.botToken));
+  const groupMigration = new MongoGroupMigration(database, names);
   return {
     database,
     deps: {
-      config, temples, drafts, receipts, conversations, receiptReader,
+      config, temples, drafts, receipts, conversations, receiptReader, commandMenu, groupMigration,
       qr: new TelegramQrGenerator(config.telegram.botUsername),
       templeService: new TempleService(config, temples, registrations, ledger, ids, clock),
       receiptService: new ReceiptService(drafts, receipts, ledger, ids, clock),

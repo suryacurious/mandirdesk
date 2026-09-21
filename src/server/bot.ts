@@ -22,6 +22,14 @@ export default async function handler(request: IncomingMessage, response: Server
     return;
   }
   indexes ??= app.database.ensureIndexes();
-  await indexes;
-  await serveWebhook(request, response);
+  try {
+    await indexes;
+    await serveWebhook(request, response);
+  } catch (error) {
+    // Never let framework error objects reach the platform logger: grammY's
+    // BotError contains the full context, including the API client token.
+    console.error("Telegram webhook failed", error instanceof Error ? error.message : "unknown error");
+    if (!response.headersSent) response.writeHead(500);
+    if (!response.writableEnded) response.end();
+  }
 }

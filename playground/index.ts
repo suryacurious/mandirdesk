@@ -16,6 +16,7 @@ const required = [
   ["GOOGLE_CLIENT_ID", config.google.clientId],
   ["GOOGLE_CLIENT_SECRET", config.google.clientSecret],
   ["GOOGLE_REFRESH_TOKEN", config.google.refreshToken],
+  ["GOOGLE_DRIVE_FOLDER_ID", config.google.driveFolderId],
   ["OPENROUTER_API_KEY", config.openRouter.apiKey],
 ] as const;
 const missing = required.filter(([, value]) => !value.trim()).map(([name]) => name);

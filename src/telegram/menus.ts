@@ -6,14 +6,40 @@ export const REGISTERED_PUBLIC_COMMANDS = [
   { command: "addphoto", description: "Read a receipt photo" },
   { command: "status", description: "Today's IST totals" },
 ] as const;
+const HELP_COMMAND = { command: "help", description: "Available commands" } as const;
+const REGISTER_COMMAND = { command: "register", description: "Register this temple group" } as const;
+const SETTINGS_COMMAND = { command: "settings", description: "Receipt fields and ledger" } as const;
+
+export interface CommandMenu {
+  syncTemple(groupChatId: string): Promise<void>;
+  syncMember(groupChatId: string, userId: string, registered: boolean, administrator: boolean): Promise<void>;
+}
+
+export class TelegramCommandMenu implements CommandMenu {
+  constructor(private readonly api: Api) {}
+
+  syncGlobal(): Promise<void> {
+    return syncGlobalCommands(this.api);
+  }
+
+  syncTemple(groupChatId: string): Promise<void> {
+    return syncTempleCommands(this.api, groupChatId);
+  }
+
+  syncMember(groupChatId: string, userId: string, registered: boolean, administrator: boolean): Promise<void> {
+    const commands = registered
+      ? [...REGISTERED_PUBLIC_COMMANDS, ...(administrator ? [SETTINGS_COMMAND] : [])]
+      : [HELP_COMMAND, ...(administrator ? [REGISTER_COMMAND] : [])];
+    return this.api.setMyCommands(commands, {
+      scope: { type: "chat_member", chat_id: Number(groupChatId), user_id: Number(userId) },
+    }).then(() => undefined);
+  }
+}
 
 export async function syncGlobalCommands(api: Api): Promise<void> {
   await Promise.all([
-    api.setMyCommands([{ command: "help", description: "Available commands" }], { scope: { type: "all_group_chats" } }),
-    api.setMyCommands([
-      { command: "help", description: "Available commands" },
-      { command: "register", description: "Register this temple group" },
-    ], { scope: { type: "all_chat_administrators" } }),
+    api.setMyCommands([HELP_COMMAND], { scope: { type: "all_group_chats" } }),
+    api.setMyCommands([HELP_COMMAND, REGISTER_COMMAND], { scope: { type: "all_chat_administrators" } }),
     api.setMyCommands([], { scope: { type: "all_private_chats" } }),
   ]);
 }
@@ -22,7 +48,7 @@ export async function syncTempleCommands(api: Api, groupChatId: string): Promise
   const chatId = Number(groupChatId);
   await Promise.all([
     api.setMyCommands(REGISTERED_PUBLIC_COMMANDS, { scope: { type: "chat", chat_id: chatId } }),
-    api.setMyCommands([...REGISTERED_PUBLIC_COMMANDS, { command: "settings", description: "Receipt fields and ledger" }], {
+    api.setMyCommands([...REGISTERED_PUBLIC_COMMANDS, SETTINGS_COMMAND], {
       scope: { type: "chat_administrators", chat_id: chatId },
     }),
   ]);

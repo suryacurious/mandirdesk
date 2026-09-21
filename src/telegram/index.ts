@@ -14,6 +14,31 @@ export function createBot(deps: BotDependencies, botInfo?: UserFromGetMe): Bot<A
   const bot = new Bot<AppContext>(deps.config.telegram.botToken, { ...(botInfo ? { botInfo } : {}) });
   bot.api.config.use(apiThrottler());
 
+  bot.on("message:migrate_to_chat_id", async (ctx) => {
+    const oldGroupChatId = String(ctx.chat.id);
+    const newGroupChatId = String(ctx.msg.migrate_to_chat_id);
+    await deps.groupMigration.move(oldGroupChatId, newGroupChatId);
+    await deps.commandMenu.syncTemple(newGroupChatId);
+  });
+
+  bot.use(async (ctx, next) => {
+    const chatType = ctx.chat?.type;
+    const user = ctx.from;
+    if ((chatType === "group" || chatType === "supergroup") && ctx.chat && user) {
+      try {
+        const [temple, member] = await Promise.all([
+          deps.temples.findByGroupChatId(String(ctx.chat.id)),
+          ctx.api.getChatMember(ctx.chat.id, user.id),
+        ]);
+        const administrator = member.status === "administrator" || member.status === "creator";
+        await deps.commandMenu.syncMember(String(ctx.chat.id), String(user.id), Boolean(temple), administrator);
+      } catch (error) {
+        console.error("Telegram member role refresh failed", error instanceof Error ? error.message : "unknown error");
+      }
+    }
+    await next();
+  });
+
   bot.use(conversations<Context, Context>({
     storage: {
       type: "key",
@@ -29,6 +54,14 @@ export function createBot(deps: BotDependencies, botInfo?: UserFromGetMe): Bot<A
     },
   }));
   for (const middleware of conversationMiddleware(deps)) bot.use(middleware);
+  bot.on("chat_member", async (ctx) => {
+    const chatType = ctx.chat.type;
+    if (chatType !== "group" && chatType !== "supergroup") return;
+    const member = ctx.chatMember.new_chat_member;
+    const administrator = member.status === "administrator" || member.status === "creator";
+    const temple = await deps.temples.findByGroupChatId(String(ctx.chat.id));
+    await deps.commandMenu.syncMember(String(ctx.chat.id), String(member.user.id), Boolean(temple), administrator);
+  });
   bot.use(commands(deps));
   bot.use(callbacks(deps));
 

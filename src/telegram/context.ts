@@ -2,11 +2,12 @@ import type { Context } from "grammy";
 import type { ConversationFlavor } from "@grammyjs/conversations";
 import type { BotDependencies } from "./dependencies.js";
 import type { ReceiptDraft, Temple } from "../types/receipt.js";
-import { draftKeyboard, formatDraft, settingsKeyboard, settingsText } from "./presentation.js";
+import { draftKeyboard, formatDraft, formatReceipt, settingsKeyboard, settingsText } from "./presentation.js";
+import { parseReceiptPayload } from "../integrations/qr.js";
 
 export type AppContext = Context & ConversationFlavor<Context>;
 type ReplyOptions = NonNullable<Parameters<Context["reply"]>[1]>;
-export const CONVERSATIONS = ["register", "details", "photo", "editField", "addSchemaField", "editSchemaField"] as const;
+export const CONVERSATIONS = ["register", "details", "photo", "completeDraft", "editField", "addSchemaField", "editSchemaField"] as const;
 
 export class BotContext {
   protected constructor(readonly raw: AppContext, protected readonly deps: BotDependencies) {}
@@ -47,9 +48,15 @@ export class GroupContext extends BotContext {
 
   async help(): Promise<unknown> {
     const [temple, admin] = await Promise.all([this.temple(), this.isGroupAdmin()]);
+    await this.deps.commandMenu.syncMember(this.chatId, this.userId, Boolean(temple), admin).catch((error: unknown) => {
+      console.error("Telegram member command menu refresh failed", error instanceof Error ? error.message : "unknown error");
+    });
     if (!temple) return this.reply(admin
       ? "This group is not registered. Use /register to set up its temple ledger."
       : "This group is not registered. Ask a group admin to run /register.");
+    await this.deps.commandMenu.syncTemple(this.chatId).catch((error: unknown) => {
+      console.error("Telegram command menu refresh failed", error instanceof Error ? error.message : "unknown error");
+    });
     const commands = ["/adddetails — guided receipt entry", "/addphoto — read a receipt photo", "/status — today’s IST totals", "/help — show this guide"];
     if (admin) commands.push("/settings — receipt fields and sheet settings");
     return this.reply(commands.join("\n"));
@@ -101,12 +108,10 @@ export class PrivateContext extends BotContext {
   async start(): Promise<unknown> {
     const payload = typeof this.raw.match === "string" ? this.raw.match.trim() : "";
     if (!payload) return this.reply("Scan a MandirDesk receipt QR to view your receipt.");
-    const { parseReceiptPayload } = await import("../integrations/qr");
     const parsed = parseReceiptPayload(payload);
     if (!parsed) return this.reply("This receipt link is invalid.");
     const delivered = await this.deps.deliveryService.deliver(parsed.templeId, parsed.receiptCode, this.chatId);
     if (!delivered) return this.reply("This receipt could not be found.");
-    const { formatReceipt } = await import("./presentation");
     return this.reply(formatReceipt(delivered.temple, delivered.receipt), { parse_mode: "HTML" });
   }
 }

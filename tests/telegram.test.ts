@@ -2,8 +2,9 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import type { BotDependencies } from "../src/telegram/dependencies.js";
 import { BotContext, GroupContext, PrivateContext, type AppContext } from "../src/telegram/context.js";
-import { REGISTERED_PUBLIC_COMMANDS } from "../src/telegram/menus.js";
+import { REGISTERED_PUBLIC_COMMANDS, TelegramCommandMenu } from "../src/telegram/menus.js";
 import type { ReceiptDraft } from "../src/types/receipt.js";
+import { parseReceiptPayload, receiptPayload } from "../src/integrations/qr.js";
 
 const dependencies = {} as BotDependencies;
 
@@ -25,6 +26,16 @@ test("Telegram contexts route group and private chats separately", () => {
   assert.ok(BotContext.from(context("private", 1), dependencies) instanceof PrivateContext);
 });
 
+test("receipt deep links preserve identifiers containing underscores", () => {
+  const templeId = "ezDuOTYeC790";
+  const receiptCode = "t6hy_KD_dMqM";
+  const payload = receiptPayload(templeId, receiptCode);
+  assert.ok(payload.startsWith("r2_"));
+  assert.ok(payload.length <= 64);
+  assert.deepEqual(parseReceiptPayload(payload), { templeId, receiptCode });
+  assert.deepEqual(parseReceiptPayload(`r1_${templeId}_${receiptCode}`), { templeId, receiptCode });
+});
+
 test("draft callbacks allow the sender or a current Telegram admin", async () => {
   const owned = BotContext.from(context("group", 7), dependencies) as GroupContext;
   const admin = BotContext.from(context("group", 8, [8]), dependencies) as GroupContext;
@@ -40,4 +51,37 @@ test("registered menus expose only the agreed group commands", () => {
   assert.equal(commands.includes("cancel"), false);
   assert.equal(commands.includes("addquick"), false);
   assert.equal(commands.includes("start"), false);
+});
+
+test("registered menu synchronization sets member and administrator chat scopes", async () => {
+  const calls: Array<{ commands: readonly { command: string }[]; scope: { type: string; chat_id?: number } }> = [];
+  const api = {
+    setMyCommands: async (commands: readonly { command: string }[], options: { scope: { type: string; chat_id?: number } }) => {
+      calls.push({ commands, scope: options.scope });
+      return true;
+    },
+  };
+  await new TelegramCommandMenu(api as never).syncTemple("-5518491624");
+  assert.deepEqual(calls.map(({ scope }) => scope), [
+    { type: "chat", chat_id: -5518491624 },
+    { type: "chat_administrators", chat_id: -5518491624 },
+  ]);
+  assert.deepEqual(calls[0]?.commands.map(({ command }) => command), ["help", "adddetails", "addphoto", "status"]);
+  assert.deepEqual(calls[1]?.commands.map(({ command }) => command), ["help", "adddetails", "addphoto", "status", "settings"]);
+});
+
+test("member command scope follows the current registered-group role", async () => {
+  const calls: Array<{ commands: readonly { command: string }[]; scope: { type: string; chat_id?: number; user_id?: number } }> = [];
+  const api = {
+    setMyCommands: async (commands: readonly { command: string }[], options: { scope: { type: string; chat_id?: number; user_id?: number } }) => {
+      calls.push({ commands, scope: options.scope });
+      return true;
+    },
+  };
+  const menu = new TelegramCommandMenu(api as never);
+  await menu.syncMember("-5518491624", "687008264", true, true);
+  await menu.syncMember("-5518491624", "687008264", true, false);
+  assert.deepEqual(calls[0]?.commands.map(({ command }) => command), ["help", "adddetails", "addphoto", "status", "settings"]);
+  assert.deepEqual(calls[1]?.commands.map(({ command }) => command), ["help", "adddetails", "addphoto", "status"]);
+  assert.deepEqual(calls[1]?.scope, { type: "chat_member", chat_id: -5518491624, user_id: 687008264 });
 });

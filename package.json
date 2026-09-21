@@ -10,9 +10,8 @@
     "build": "tsc --noEmit",
     "test": "NODE_ENV=test node --import tsx --test tests/*.test.ts",
     "typecheck": "tsc --noEmit",
-    "google:authorize": "node --env-file-if-exists=.env.local --import tsx setup/google-authorize.ts",
-    "setup:webhook": "node --env-file-if-exists=.env.local --import tsx setup/register-webhook.ts",
-    "sync:commands": "node --env-file-if-exists=.env.local --import tsx setup/sync-commands.ts",
+    "setup": "node --env-file-if-exists=.env.local --import tsx setup/run.ts",
+    "test:integration": "node --env-file=.env.local --import tsx tests/integration/run.ts",
     "ocr:samples": "node --env-file-if-exists=.env.local --import tsx tests/manual/read-sample-receipts.ts",
     "smoke:webhook": "node --import tsx tests/manual/smoke-webhook.ts",
     "playground": "node --env-file-if-exists=.env.local --import tsx playground/index.ts"

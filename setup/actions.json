@@ -1,0 +1,18 @@
+{
+  "authorize-google": {
+    "description": "Authorize the spreadsheet-owning Google account and obtain a refresh token",
+    "file": "onetime/google-authorize.ts"
+  },
+  "push-vercel-env": {
+    "description": "Interactively update all or selected Vercel Production variables",
+    "file": "vercel/push-env.ts"
+  },
+  "register-webhook": {
+    "description": "Register the configured Production Telegram webhook",
+    "file": "vercel/register-webhook.ts"
+  },
+  "sync-commands": {
+    "description": "Synchronize Telegram command menus for global and registered-group scopes",
+    "file": "vercel/sync-commands.ts"
+  }
+}

@@ -72,6 +72,8 @@ npm run ocr:samples
 
 The test suite uses in-memory repository classes. It does not require MongoDB, Google, OpenRouter, or Telegram.
 
+Run `npm run test:integration` when `.env.local` is configured and Production is deployed. It verifies local Google OAuth, folder access, temporary spreadsheet creation/deletion, and the protected Production health path.
+
 ## Vercel Hobby or Railway
 
 Vercel Hobby can run this design for a personal, low-volume deployment. The webhook passes Telegram file IDs rather than uploading receipt images through Vercel, so the 4.5 MB function request limit is not a receipt-image limit. The function is configured for a 300-second maximum and reuses a MongoDB client across warm invocations.
@@ -93,13 +95,16 @@ Hobby is intended for personal, non-commercial use. Use Vercel Pro or Railway wh
 1. Create a Google Cloud project.
 2. Enable **Google Sheets API** and **Google Drive API**.
 3. Configure the OAuth consent screen. Add the Google account that will own temple spreadsheets as a test user if the app remains in testing mode.
-4. Create an OAuth client that permits `http://localhost:53682/oauth2callback` as a redirect URI.
-5. Put its client ID and client secret in your local `.env.local` as `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET`.
-6. Run `npm run google:authorize`, open the displayed URL, sign in as the spreadsheet-owning Google account, and copy the returned `GOOGLE_REFRESH_TOKEN` into `.env.local` and Vercel.
+4. Create a Web application OAuth client that permits `http://localhost:53682/oauth2callback` as an authorized redirect URI. This URI is local helper configuration in `config/default.json`; it is not a Vercel environment variable.
+5. In that Google account, create the Drive folder that will contain every temple ledger. Copy the folder ID from its URL into `GOOGLE_DRIVE_FOLDER_ID`.
+6. Put the client ID, client secret, and folder ID in your local `.env.local` as `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, and `GOOGLE_DRIVE_FOLDER_ID`.
+7. Run `npm run setup -- authorize-google`, open the displayed URL, sign in as the spreadsheet-owning Google account, and copy the returned `GOOGLE_REFRESH_TOKEN` into `.env.local` and Vercel. Run authorization again whenever the configured Google scopes change.
+
+Run `npm run setup -- push-vercel-env` to interactively update all Vercel Production variables or only one group. Secret values are sent through stdin and are never printed.
 
 The helper prints the refresh token once because that is its purpose. Application requests and logs never print Google, Telegram, MongoDB, or OpenRouter secrets.
 
-Google OAuth requires three secret values: the client ID identifies the OAuth application, the client secret authenticates that application, and the refresh token lets MandirDesk act as the signed-in Google account after the one-time consent. Sheet tab names, headers, scopes, collection names, OCR instructions, and default receipt fields live in `config/default.json`; they are not deployment secrets.
+Google OAuth uses a client ID, client secret, and refresh token so MandirDesk can act as the signed-in Google account after one-time consent. The Drive folder ID selects where every ledger is created. Sheet tab names, headers, scopes, collection names, OCR instructions, and default receipt fields live in `config/default.json`; they are not deployment secrets.
 
 ### 3. Create the Telegram bot
 
@@ -115,8 +120,8 @@ Google OAuth requires three secret values: the client ID identifies the OAuth ap
 2. Add every variable shown in `.env.example` to the Production environment. `APP_BASE_URL` must be the final HTTPS deployment origin.
 3. Deploy with the Vercel dashboard or `npm run deploy`.
 4. Open `https://YOUR_DOMAIN/api/health`. A healthy Mongo connection returns `{"ok":true}` without exposing configuration.
-5. With the production variables available locally, run `npm run setup:webhook`.
-6. Run `npm run sync:commands` to install the global command scopes and registered-group menus. Run it again if a group was registered while Telegram menu synchronization was unavailable.
+5. With the production variables available locally, run `npm run setup -- register-webhook`.
+6. Run `npm run setup -- sync-commands` to install the global command scopes and registered-group menus. Run it again if a group was registered while Telegram menu synchronization was unavailable.
 
 There is no public webhook setup route. Telegram webhook registration requires the local protected script, and webhook requests must carry Telegram’s configured secret-token header.
 

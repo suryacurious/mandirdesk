@@ -19,6 +19,7 @@ export interface AppConfig {
     clientId: string;
     clientSecret: string;
     refreshToken: string;
+    driveFolderId: string;
     redirectUri: string;
     scopes: string[];
     tabs: { receipts: string; dashboard: string };
@@ -27,10 +28,15 @@ export interface AppConfig {
   openRouter: {
     apiKey: string;
     model: string;
+    numericModel: string;
     apiUrl: string;
     referer: string;
     appTitle: string;
     basePrompt: string;
+    requestTimeoutMs: number;
+    temperature: number;
+    maxTokens: number;
+    reasoningEnabled: boolean;
   };
   defaults: { receiptFields: ReceiptFieldDefinition[] };
 }
@@ -45,6 +51,7 @@ export function validateConfig(config: AppConfig): AppConfig {
     ["GOOGLE_CLIENT_ID", config.google.clientId],
     ["GOOGLE_CLIENT_SECRET", config.google.clientSecret],
     ["GOOGLE_REFRESH_TOKEN", config.google.refreshToken],
+    ["GOOGLE_DRIVE_FOLDER_ID", config.google.driveFolderId],
     ["OPENROUTER_API_KEY", config.openRouter.apiKey],
   ];
   const missing = required.filter(([, value]) => value.trim() === "").map(([name]) => name);

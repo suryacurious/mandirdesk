@@ -13,7 +13,8 @@
     "google": {
       "clientId": "test-client",
       "clientSecret": "test-secret",
-      "refreshToken": "test-refresh"
+      "refreshToken": "test-refresh",
+      "driveFolderId": "test-folder"
     },
     "openRouter": { "apiKey": "test-key" }
   }

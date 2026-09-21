@@ -43,6 +43,10 @@ export interface ConversationStateRepository {
   delete(key: string): Promise<void>;
 }
 
+export interface GroupMigration {
+  move(oldGroupChatId: string, newGroupChatId: string): Promise<void>;
+}
+
 export interface Ledger {
   createTempleLedger(templeName: string, ownerEmail: string, fields: ReceiptFieldDefinition[]): Promise<string>;
   appendReceiptIfAbsent(temple: Temple, receipt: Receipt): Promise<void>;

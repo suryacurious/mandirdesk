@@ -24,17 +24,17 @@ export class GoogleLedger implements Ledger {
   }
 
   async createTempleLedger(templeName: string, ownerEmail: string, fields: ReceiptFieldDefinition[]): Promise<string> {
-    const response = await this.sheets.spreadsheets.create({
+    const response = await this.drive.files.create({
       requestBody: {
-        properties: { title: `${templeName} — MandirDesk Ledger`, timeZone: this.timezone, locale: "en_IN" },
-        sheets: [
-          { properties: { sheetId: 0, title: this.config.tabs.receipts, index: 0, gridProperties: { frozenRowCount: 1 } } },
-          { properties: { sheetId: 1, title: this.config.tabs.dashboard, index: 1 } },
-        ],
+        name: `${templeName} — MandirDesk Ledger`,
+        mimeType: "application/vnd.google-apps.spreadsheet",
+        parents: [this.config.driveFolderId],
       },
+      fields: "id",
     });
-    const sheetId = response.data.spreadsheetId;
+    const sheetId = response.data.id;
     if (!sheetId) throw new Error("Google did not return a spreadsheet ID");
+    await this.configureSpreadsheet(sheetId);
     await this.initialize(sheetId, fields);
     await this.drive.permissions.create({
       fileId: sheetId,
@@ -42,6 +42,34 @@ export class GoogleLedger implements Ledger {
       requestBody: { type: "user", role: "writer", emailAddress: ownerEmail },
     });
     return sheetId;
+  }
+
+  private async configureSpreadsheet(sheetId: string): Promise<void> {
+    await this.sheets.spreadsheets.batchUpdate({
+      spreadsheetId: sheetId,
+      requestBody: {
+        requests: [
+          {
+            updateSpreadsheetProperties: {
+              properties: { timeZone: this.timezone },
+              fields: "timeZone",
+            },
+          },
+          {
+            updateSheetProperties: {
+              properties: {
+                sheetId: 0,
+                title: this.config.tabs.receipts,
+                index: 0,
+                gridProperties: { frozenRowCount: 1 },
+              },
+              fields: "title,index,gridProperties.frozenRowCount",
+            },
+          },
+          { addSheet: { properties: { title: this.config.tabs.dashboard, index: 1 } } },
+        ],
+      },
+    });
   }
 
   private async initialize(sheetId: string, fields: ReceiptFieldDefinition[]): Promise<void> {
@@ -102,6 +130,10 @@ export class GoogleLedger implements Ledger {
   }
 
   async appendReceiptIfAbsent(temple: Temple, receipt: Receipt): Promise<void> {
+    // A receipt may contain fields added after the spreadsheet was created.
+    // Re-applying the current schema is idempotent and guarantees those stable
+    // columns exist before the row is appended.
+    await this.synchronizeSchema(temple);
     const codes = await this.sheets.spreadsheets.values.get({
       spreadsheetId: temple.sheetId,
       range: `'${this.config.tabs.receipts}'!A:A`,

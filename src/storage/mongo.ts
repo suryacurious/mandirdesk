@@ -5,7 +5,7 @@ import type { AppConfig } from "../types/config.js";
 import type { DashboardTotals, Receipt, ReceiptDraft, ReceiptView, RegistrationReservation, Temple } from "../types/receipt.js";
 import type {
   ConversationStateRepository, DraftRepository, Identifier, ReceiptRepository,
-  ReceiptViewRepository, RegistrationRepository, TempleRepository,
+  ReceiptViewRepository, RegistrationRepository, TempleRepository, GroupMigration,
 } from "../services/contracts.js";
 
 interface ConversationDocument { _id: string; state: unknown; updatedAt: Date }
@@ -135,6 +135,32 @@ export class MongoConversationStateRepository implements ConversationStateReposi
   async read(key: string): Promise<unknown | undefined> { return (await (await this.collection()).findOne({ _id: key }))?.state; }
   async write(key: string, state: unknown): Promise<void> { await (await this.collection()).updateOne({ _id: key }, { $set: { state, updatedAt: new Date() } }, { upsert: true }); }
   async delete(key: string): Promise<void> { await (await this.collection()).deleteOne({ _id: key }); }
+}
+
+export class MongoGroupMigration implements GroupMigration {
+  constructor(private readonly database: MongoDatabase, private readonly names: AppConfig["mongo"]["collections"]) {}
+
+  async move(oldGroupChatId: string, newGroupChatId: string): Promise<void> {
+    if (oldGroupChatId === newGroupChatId) return;
+    const db = await this.database.db();
+    await db.collection(this.names.temples).updateMany({ groupChatId: oldGroupChatId }, { $set: { groupChatId: newGroupChatId } });
+    await Promise.all([
+      db.collection(this.names.drafts).updateMany({ groupChatId: oldGroupChatId }, { $set: { groupChatId: newGroupChatId } }),
+      db.collection(this.names.receipts).updateMany({ groupChatId: oldGroupChatId }, { $set: { groupChatId: newGroupChatId } }),
+      db.collection(this.names.registrations).updateMany({ groupChatId: oldGroupChatId }, { $set: { groupChatId: newGroupChatId } }),
+    ]);
+    const conversations = db.collection<ConversationDocument>(this.names.conversations);
+    const documents = await conversations.find({ _id: { $regex: `^${oldGroupChatId}:` } }).toArray();
+    for (const document of documents) {
+      const newKey = `${newGroupChatId}:${document._id.slice(oldGroupChatId.length + 1)}`;
+      await conversations.updateOne(
+        { _id: newKey },
+        { $set: { state: document.state, updatedAt: document.updatedAt } },
+        { upsert: true },
+      );
+      await conversations.deleteOne({ _id: document._id });
+    }
+  }
 }
 
 export class RandomIdentifier implements Identifier { short(): string { return randomBytes(9).toString("base64url"); } }

@@ -20,8 +20,18 @@ export function normalizeFieldValue(field: ReceiptFieldDefinition, raw: string):
   if (value === "" && !field.required) return "";
   if (value === "") return undefined;
   if (field.type === "money") {
-    const amount = Number(value.replace(/,/g, ""));
+    const amount = Number(value.replace(/,/g, "").replace(/[^\d.]/g, ""));
     return Number.isFinite(amount) && amount > 0 ? amount : undefined;
+  }
+  if (field.type === "date") {
+    const parts = value.match(/\d+/g);
+    if (!parts || parts.length !== 3) return undefined;
+    const [rawDay, rawMonth, rawYear] = parts;
+    const day = Number(rawDay);
+    const month = Number(rawMonth);
+    const year = Number(rawYear) + (rawYear?.length === 2 ? 2000 : 0);
+    if (day < 1 || day > 31 || month < 1 || month > 12 || year < 2000 || year > 2100) return undefined;
+    return `${String(day).padStart(2, "0")}/${String(month).padStart(2, "0")}/${year}`;
   }
   if (field.type === "choice") return field.choices?.find((choice) => choice.toLowerCase() === value.toLowerCase());
   return value;

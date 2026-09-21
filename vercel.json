@@ -3,6 +3,16 @@
   "version": 2,
   "buildCommand": null,
   "functions": {
-    "api/bot.ts": { "maxDuration": 300 }
-  }
+    "api/bot.ts": {
+      "maxDuration": 300,
+      "includeFiles": "config/**"
+    },
+    "api/health.ts": {
+      "includeFiles": "config/**"
+    },
+    "api/home.ts": {
+      "includeFiles": "config/**"
+    }
+  },
+  "rewrites": [{ "source": "/", "destination": "/api/home" }]
 }

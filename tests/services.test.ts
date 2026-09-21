@@ -150,13 +150,28 @@ test("conversation checkpoints have no automatic expiry", async () => {
 test("OCR returns partial data and converts failures into an empty draft input", async () => {
   const originalFetch = globalThis.fetch;
   try {
-    globalThis.fetch = async () => new Response(JSON.stringify({ choices: [{ message: { content: "{\"amount\":251,\"unknown\":\"x\"}" } }] }), { status: 200 });
+    globalThis.fetch = async () => new Response(JSON.stringify({ choices: [{ message: { content: "{\"amount\":\"₹951/-\",\"unknown\":\"x\"}" } }] }), { status: 200 });
     const reader = new OpenRouterReceiptReader(config.openRouter);
-    assert.deepEqual(await reader.read(Buffer.from("image"), "image/jpeg", config.defaults.receiptFields), { amount: 251 });
+    assert.deepEqual(await reader.read(Buffer.from("image"), "image/jpeg", config.defaults.receiptFields), { amount: 951 });
     globalThis.fetch = async () => new Response("bad gateway", { status: 502 });
     assert.deepEqual(await reader.read(Buffer.from("image"), "image/jpeg", config.defaults.receiptFields), {});
     globalThis.fetch = async () => new Response(JSON.stringify({ choices: [{ message: { content: "not-json" } }] }), { status: 200 });
     assert.deepEqual(await reader.read(Buffer.from("image"), "image/jpeg", config.defaults.receiptFields), {});
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test("OCR accepts nested labels and normalizes printed money notation", async () => {
+  const originalFetch = globalThis.fetch;
+  try {
+    globalThis.fetch = async () => new Response(JSON.stringify({
+      choices: [{ message: { content: "Result: ```json\n{\"values\":{\"Receipt No\":\"77\",\"Amount\":\"₹951/-\",\"Payment Mode\":\"Cash\"}}\n```" } }],
+    }), { status: 200 });
+    const reader = new OpenRouterReceiptReader(config.openRouter);
+    assert.deepEqual(await reader.read(Buffer.from("image"), "image/jpeg", config.defaults.receiptFields), {
+      receiptNo: "77", amount: 951, paymentMode: "Cash",
+    });
   } finally {
     globalThis.fetch = originalFetch;
   }

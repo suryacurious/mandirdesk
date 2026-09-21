@@ -25,6 +25,13 @@ export function callbacks(deps: BotDependencies): Composer<AppContext> {
     const draft = await deps.drafts.find(ctx.match[1] ?? "");
     const view = await group(ctx, deps);
     if (!draft || !view || !(await view.canManage(draft))) return ctx.answerCallbackQuery({ text: "Not available." });
+    const missing = draft.schema.fields.filter((field) =>
+      field.active && (draft.data.values[field.key] === undefined || (field.required && draft.data.values[field.key] === "")),
+    );
+    if (missing.length > 0) {
+      await ctx.answerCallbackQuery();
+      return replaceConversation(ctx, "completeDraft", draft.id);
+    }
     await ctx.editMessageText("Choose a field to edit:", { reply_markup: fieldPickerKeyboard(draft) });
     await ctx.answerCallbackQuery();
   });
@@ -80,6 +87,7 @@ export function callbacks(deps: BotDependencies): Composer<AppContext> {
         });
       }
     } catch (error) {
+      console.error("Receipt confirmation failed", error instanceof Error ? error.message : "unknown error");
       const message = error instanceof Error && error.message.startsWith("Missing required fields:")
         ? error.message
         : "Could not save the receipt. Please try again.";

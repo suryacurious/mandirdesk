@@ -16,11 +16,12 @@
       "clientId": "GOOGLE_CLIENT_ID",
       "clientSecret": "GOOGLE_CLIENT_SECRET",
       "refreshToken": "GOOGLE_REFRESH_TOKEN",
-      "redirectUri": "GOOGLE_REDIRECT_URI"
+      "driveFolderId": "GOOGLE_DRIVE_FOLDER_ID"
     },
     "openRouter": {
       "apiKey": "OPENROUTER_API_KEY",
       "model": "OCR_MODEL",
+      "numericModel": "OCR_NUMERIC_MODEL",
       "referer": "OPENROUTER_REFERER"
     }
   }

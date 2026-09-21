@@ -25,10 +25,11 @@
       "clientId": "",
       "clientSecret": "",
       "refreshToken": "",
+      "driveFolderId": "",
       "redirectUri": "http://localhost:53682/oauth2callback",
       "scopes": [
         "https://www.googleapis.com/auth/spreadsheets",
-        "https://www.googleapis.com/auth/drive.file"
+        "https://www.googleapis.com/auth/drive"
       ],
       "tabs": {
         "receipts": "Receipts",
@@ -42,11 +43,16 @@
     },
     "openRouter": {
       "apiKey": "",
-      "model": "google/gemini-2.5-flash",
+      "model": "nex-agi/nex-n2.5-pro:free",
+      "numericModel": "dots-studio/dots-3-note-preview:free",
       "apiUrl": "https://openrouter.ai/api/v1/chat/completions",
       "referer": "https://mandirdesk.app",
       "appTitle": "MandirDesk OCR",
-      "basePrompt": "Read the handwritten values on this Telugu or English temple receipt. Use printed labels only as anchors, never as extracted values. Return one JSON object. Preserve Telugu spelling, omit unreadable values, and never infer or invent data."
+      "requestTimeoutMs": 45000,
+      "temperature": 0,
+      "maxTokens": 1000,
+      "reasoningEnabled": false,
+      "basePrompt": "Read every handwritten entry on this Telugu or English temple receipt before mapping the requested fields. Inspect the complete receipt line by line: receipt number, date, devotee/name, gotram, every handwritten text line, amount in words, numeric amount box, payment marks, notes, and signature area. Use printed labels as location anchors and map every requested field whose handwritten value is visible; do not return only required fields. For the receipt date, read only handwriting beside the top-right తేది label and ignore dates elsewhere in the body. A printed heading that explicitly identifies the document as నగదు రశీదు or Cash Receipt is valid evidence for Payment Mode Cash. Handwritten నగదు/cash also means Cash. UPI, PhonePe, GPay, Google Pay, Paytm, or a UPI reference means UPI. Preserve Telugu handwriting as Telugu text without translating it. Omit a field when its value is unreadable, and never invent missing text. Return one JSON object."
     },
     "defaults": {
       "receiptFields": [
@@ -106,7 +112,7 @@
           "type": "choice",
           "required": true,
           "active": true,
-          "ocrHint": "extract Cash or UPI only if explicitly handwritten; otherwise omit",
+          "ocrHint": "map handwritten నగదు, cash, or CASH to Cash; map handwritten UPI, PhonePe, GPay, Google Pay, Paytm, or a UPI reference to UPI; otherwise omit",
           "choices": ["Cash", "UPI"],
           "displayOrder": 5,
           "sheetColumn": 8
