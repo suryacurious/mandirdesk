@@ -31,16 +31,23 @@ test("Telegram contexts route group and private chats separately", () => {
 
 test("bot administrator access gate covers all group middleware", async () => {
   let continued = 0;
+  const replies: Array<{ text: string; url: string | undefined }> = [];
   const deps = {
-    config: { telegram: { requireBotAdmin: true } },
+    config: { telegram: { requireBotAdmin: true, botUsername: "MandirDeskTestBot" } },
   } as unknown as BotDependencies;
   const raw = context("group", 7);
   Object.assign(raw, {
     me: { id: 100, is_bot: true, first_name: "MandirDesk", username: "MandirDeskTestBot" },
     api: { getChatMember: async () => ({ status: "member" }) },
+    reply: async (text: string, options?: { reply_markup?: { inline_keyboard?: Array<Array<{ url?: string }>> } }) => {
+      replies.push({ text, url: options?.reply_markup?.inline_keyboard?.[0]?.[0]?.url });
+      return {};
+    },
   });
   await requireBotAdministrator(deps)(raw, async () => { continued += 1; });
   assert.equal(continued, 0);
+  assert.match(replies[0]?.text ?? "", /must be a group administrator/);
+  assert.equal(replies[0]?.url, "https://t.me/MandirDeskTestBot?startgroup&admin=manage_chat");
 
   Object.assign(raw, { api: { getChatMember: async () => ({ status: "administrator" }) } });
   await requireBotAdministrator(deps)(raw, async () => { continued += 1; });

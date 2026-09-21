@@ -27,7 +27,15 @@ export function requireBotAdministrator(deps: BotDependencies): MiddlewareFn<App
       const member = await ctx.api.getChatMember(ctx.chat.id, ctx.me.id);
       if (isAdministratorStatus(member.status)) {
         await next();
+        return;
       }
+
+      await ctx.reply("MandirDesk must be a group administrator before it can handle commands or receipt flows.", {
+        reply_markup: { inline_keyboard: [[{
+          text: "Add MandirDesk as admin",
+          url: administratorInviteUrl(deps.config.telegram.botUsername),
+        }]] },
+      });
     } catch (error) {
       console.error("Telegram bot administrator check failed", error instanceof Error ? error.message : "unknown error");
     }
