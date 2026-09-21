@@ -10,6 +10,14 @@ import { conversationMiddleware } from "./conversations.js";
 import { commands } from "./commands.js";
 import { callbacks } from "./callbacks.js";
 
+export function isReplacingFlowCommand(text: string, botUsername: string): boolean {
+  const command = text.trim().split(/\s+/, 1)[0]?.toLowerCase();
+  const username = botUsername.replace(/^@/, "").toLowerCase();
+  return ["register", "adddetails", "addphoto"].some((name) =>
+    command === `/${name}` || command === `/${name}@${username}`,
+  );
+}
+
 export function createBot(deps: BotDependencies, botInfo?: UserFromGetMe): Bot<AppContext> {
   const bot = new Bot<AppContext>(deps.config.telegram.botToken, { ...(botInfo ? { botInfo } : {}) });
   bot.api.config.use(apiThrottler());
@@ -35,6 +43,17 @@ export function createBot(deps: BotDependencies, botInfo?: UserFromGetMe): Bot<A
       } catch (error) {
         console.error("Telegram member role refresh failed", error instanceof Error ? error.message : "unknown error");
       }
+    }
+    await next();
+  });
+
+  // Flow-starting commands must bypass any indefinitely persisted checkpoint
+  // from an earlier flow. This runs before grammY restores conversations so
+  // the new command always reaches its command handler cleanly.
+  bot.use(async (ctx, next) => {
+    const text = ctx.msg?.text;
+    if (text && ctx.chat && ctx.from && isReplacingFlowCommand(text, deps.config.telegram.botUsername)) {
+      await deps.conversations.delete(`${ctx.chat.id}:${ctx.from.id}`);
     }
     await next();
   });

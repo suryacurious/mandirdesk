@@ -20,6 +20,94 @@ function threadedText(ctx: Context, promptId: number, userId: number): boolean {
   return ctx.from?.id === userId && typeof ctx.msg?.text === "string" && ctx.msg.reply_to_message?.message_id === promptId;
 }
 
+interface CalendarMonth { year: number; month: number }
+
+function zonedToday(timezone: string): { year: number; month: number; day: number } {
+  const parts = new Intl.DateTimeFormat("en-CA", {
+    timeZone: timezone, year: "numeric", month: "2-digit", day: "2-digit",
+  }).formatToParts(new Date());
+  const value = (type: Intl.DateTimeFormatPartTypes) => Number(parts.find((part) => part.type === type)?.value);
+  return { year: value("year"), month: value("month"), day: value("day") };
+}
+
+function shiftMonth({ year, month }: CalendarMonth, difference: number): CalendarMonth {
+  const shifted = new Date(Date.UTC(year, month - 1 + difference, 1));
+  return { year: shifted.getUTCFullYear(), month: shifted.getUTCMonth() + 1 };
+}
+
+export function datePickerKeyboard(year: number, month: number, optional: boolean): InlineKeyboard {
+  const keyboard = new InlineKeyboard();
+  const previous = shiftMonth({ year, month }, -1);
+  const next = shiftMonth({ year, month }, 1);
+  const label = new Intl.DateTimeFormat("en-IN", { month: "long", year: "numeric", timeZone: "UTC" })
+    .format(new Date(Date.UTC(year, month - 1, 1)));
+  keyboard
+    .text("‹", `date_nav:${previous.year}-${String(previous.month).padStart(2, "0")}`)
+    .text(label, "date_noop")
+    .text("›", `date_nav:${next.year}-${String(next.month).padStart(2, "0")}`).row();
+  for (const day of ["Mo", "Tu", "We", "Th", "Fr", "Sa", "Su"]) keyboard.text(day, "date_noop");
+  keyboard.row();
+  const firstWeekday = (new Date(Date.UTC(year, month - 1, 1)).getUTCDay() + 6) % 7;
+  const days = new Date(Date.UTC(year, month, 0)).getUTCDate();
+  for (let slot = 0; slot < firstWeekday + days; slot += 1) {
+    if (slot < firstWeekday) keyboard.text(" ", "date_noop");
+    else {
+      const day = slot - firstWeekday + 1;
+      const ymd = `${year}-${String(month).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
+      keyboard.text(String(day), `date_pick:${ymd}`);
+    }
+    if (slot % 7 === 6) keyboard.row();
+  }
+  if ((firstWeekday + days) % 7 !== 0) keyboard.row();
+  keyboard.text("Today", "date_today");
+  if (optional) keyboard.text("Skip", "date_skip");
+  return keyboard;
+}
+
+async function askDate(conversation: Handle, ctx: Context, field: ReceiptFieldDefinition, timezone: string): Promise<ReceiptFieldValue> {
+  const today = await conversation.external(() => zonedToday(timezone));
+  let shown: CalendarMonth = { year: today.year, month: today.month };
+  const messageId = ctx.msg?.message_id;
+  const prompt = await ctx.reply(`Choose ${field.label}:`, {
+    reply_markup: datePickerKeyboard(shown.year, shown.month, !field.required),
+    ...(messageId ? { reply_parameters: { message_id: messageId, allow_sending_without_reply: true } } : {}),
+  });
+  while (true) {
+    const answer = await conversation.waitUntil((candidate) => {
+      const data = candidate.callbackQuery?.data;
+      return candidate.from?.id === ctx.from?.id
+        && candidate.callbackQuery?.message?.message_id === prompt.message_id
+        && typeof data === "string" && data.startsWith("date_");
+    }, { otherwise: () => conversation.skip({ next: true }) });
+    const data = answer.callbackQuery?.data ?? "";
+    await answer.answerCallbackQuery();
+    if (data === "date_noop") continue;
+    if (data === "date_skip" && !field.required) {
+      await answer.api.editMessageText(ctx.chat?.id ?? 0, prompt.message_id, `${field.label}: skipped`);
+      return "";
+    }
+    if (data === "date_today") {
+      const value = `${String(today.day).padStart(2, "0")}/${String(today.month).padStart(2, "0")}/${today.year}`;
+      await answer.api.editMessageText(ctx.chat?.id ?? 0, prompt.message_id, `${field.label}: ${value}`);
+      return value;
+    }
+    if (data.startsWith("date_nav:")) {
+      const match = /^date_nav:(\d{4})-(\d{2})$/.exec(data);
+      if (!match?.[1] || !match[2]) continue;
+      shown = { year: Number(match[1]), month: Number(match[2]) };
+      await answer.api.editMessageReplyMarkup(ctx.chat?.id ?? 0, prompt.message_id, {
+        reply_markup: datePickerKeyboard(shown.year, shown.month, !field.required),
+      });
+      continue;
+    }
+    const selected = /^date_pick:(\d{4})-(\d{2})-(\d{2})$/.exec(data);
+    if (!selected?.[1] || !selected[2] || !selected[3]) continue;
+    const value = `${selected[3]}/${selected[2]}/${selected[1]}`;
+    await answer.api.editMessageText(ctx.chat?.id ?? 0, prompt.message_id, `${field.label}: ${value}`);
+    return value;
+  }
+}
+
 async function askText(conversation: Handle, ctx: Context, prompt: string, validate: (value: string) => boolean = (value) => value.length > 0): Promise<string> {
   while (true) {
     const sent = await ctx.reply(prompt, forceReplyOptions(ctx));
@@ -34,7 +122,8 @@ async function askText(conversation: Handle, ctx: Context, prompt: string, valid
   }
 }
 
-async function askField(conversation: Handle, ctx: Context, field: ReceiptFieldDefinition): Promise<ReceiptFieldValue> {
+async function askField(conversation: Handle, ctx: Context, field: ReceiptFieldDefinition, timezone: string): Promise<ReceiptFieldValue> {
+  if (field.type === "date") return askDate(conversation, ctx, field, timezone);
   if (field.type === "choice" && field.choices?.length) {
     const keyboard = new InlineKeyboard();
     field.choices.forEach((choice, index) => keyboard.text(choice, `field_choice:${field.key}:${index}`));
@@ -89,12 +178,13 @@ async function collectMissingFields(
   ctx: Context,
   fields: ReceiptFieldDefinition[],
   initial: Partial<Record<string, ReceiptFieldValue>> = {},
+  timezone = "Asia/Kolkata",
 ): Promise<Record<string, ReceiptFieldValue>> {
   const values: Record<string, ReceiptFieldValue> = Object.fromEntries(
     Object.entries(initial).filter((entry): entry is [string, ReceiptFieldValue] => entry[1] !== undefined),
   );
   for (const field of fields) {
-    values[field.key] = await askField(conversation, ctx, field);
+    values[field.key] = await askField(conversation, ctx, field, timezone);
   }
   return values;
 }
@@ -130,7 +220,7 @@ function detailsConversation(deps: BotDependencies) {
     const groupChatId = String(ctx.chat?.id ?? "");
     const temple = await conversation.external(() => deps.temples.findByGroupChatId(groupChatId));
     if (!temple) return;
-    const values = await collectMissingFields(conversation, ctx, activeFields(temple.schema));
+    const values = await collectMissingFields(conversation, ctx, activeFields(temple.schema), {}, deps.config.app.timezone);
     const draft = await conversation.external(async () => {
       const freshTemple = await deps.temples.findByGroupChatId(groupChatId);
       if (!freshTemple) throw new Error("Temple not found");
@@ -164,7 +254,7 @@ function photoConversation(deps: BotDependencies) {
     if (missing.length > 0) {
       await photoCtx.reply(`I couldn't read ${missing.map((field) => field.label).join(", ")}. I'll guide you through them now.`);
     }
-    const completedValues = await collectMissingFields(conversation, photoCtx, missing, values);
+    const completedValues = await collectMissingFields(conversation, photoCtx, missing, values, deps.config.app.timezone);
     const draft = await conversation.external(async () => {
       const freshTemple = await deps.temples.findByGroupChatId(String(ctx.chat?.id ?? ""));
       if (!freshTemple) throw new Error("Temple not found");
@@ -182,7 +272,7 @@ function completeDraftConversation(deps: BotDependencies) {
       draft.data.values[field.key] === undefined || (field.required && draft.data.values[field.key] === ""),
     );
     if (missing.length === 0) return;
-    const values = await collectMissingFields(conversation, ctx, missing, draft.data.values);
+    const values = await collectMissingFields(conversation, ctx, missing, draft.data.values, deps.config.app.timezone);
     let updated = draft;
     for (const field of missing) {
       const next = await conversation.external(() => deps.receiptService.setValue(draft.id, field.key, values[field.key] ?? ""));
@@ -197,7 +287,7 @@ function editFieldConversation(deps: BotDependencies) {
     const draft = await conversation.external(() => deps.drafts.find(draftId));
     const field = draft?.schema.fields.find((candidate) => candidate.key === key);
     if (!draft || !field) return;
-    const value = await askField(conversation, ctx, { ...field, required: true });
+    const value = await askField(conversation, ctx, { ...field, required: true }, deps.config.app.timezone);
     const updated = await conversation.external(() => deps.receiptService.setValue(draftId, key, value));
     if (updated) await review(ctx, updated);
   };

@@ -107,7 +107,9 @@ export class GroupContext extends BotContext {
 export class PrivateContext extends BotContext {
   async start(): Promise<unknown> {
     const payload = typeof this.raw.match === "string" ? this.raw.match.trim() : "";
-    if (!payload) return this.reply("Scan a MandirDesk receipt QR to view your receipt.");
+    if (!payload) return this.reply(
+      "Welcome to MandirDesk.\n\nScan a MandirDesk receipt QR or open its receipt link to view the receipt here.",
+    );
     const parsed = parseReceiptPayload(payload);
     if (!parsed) return this.reply("This receipt link is invalid.");
     const delivered = await this.deps.deliveryService.deliver(parsed.templeId, parsed.receiptCode, this.chatId);

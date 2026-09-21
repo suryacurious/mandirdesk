@@ -5,6 +5,8 @@ import { BotContext, GroupContext, PrivateContext, type AppContext } from "../sr
 import { REGISTERED_PUBLIC_COMMANDS, TelegramCommandMenu } from "../src/telegram/menus.js";
 import type { ReceiptDraft } from "../src/types/receipt.js";
 import { parseReceiptPayload, receiptPayload } from "../src/integrations/qr.js";
+import { isReplacingFlowCommand } from "../src/telegram/index.js";
+import { datePickerKeyboard } from "../src/telegram/conversations.js";
 
 const dependencies = {} as BotDependencies;
 
@@ -34,6 +36,33 @@ test("receipt deep links preserve identifiers containing underscores", () => {
   assert.ok(payload.length <= 64);
   assert.deepEqual(parseReceiptPayload(payload), { templeId, receiptCode });
   assert.deepEqual(parseReceiptPayload(`r1_${templeId}_${receiptCode}`), { templeId, receiptCode });
+});
+
+test("new flow commands replace persisted conversations", () => {
+  assert.equal(isReplacingFlowCommand("/adddetails", "mandirdesk_bot"), true);
+  assert.equal(isReplacingFlowCommand("/addphoto@mandirdesk_bot", "mandirdesk_bot"), true);
+  assert.equal(isReplacingFlowCommand("/register", "mandirdesk_bot"), true);
+  assert.equal(isReplacingFlowCommand("/status", "mandirdesk_bot"), false);
+  assert.equal(isReplacingFlowCommand("/adddetails@another_bot", "mandirdesk_bot"), false);
+});
+
+test("plain private start returns guidance", async () => {
+  let reply = "";
+  const raw = context("private", 7);
+  raw.match = "";
+  raw.reply = async (text: string) => { reply = text; return {} as never; };
+  await (BotContext.from(raw, dependencies) as PrivateContext).start();
+  assert.match(reply, /Welcome to MandirDesk/);
+  assert.match(reply, /receipt QR/);
+});
+
+test("date fields use a navigable selector with optional skip", () => {
+  const required = datePickerKeyboard(2026, 9, false).inline_keyboard.flat();
+  const optional = datePickerKeyboard(2026, 9, true).inline_keyboard.flat();
+  assert.ok(required.some((button) => "callback_data" in button && button.callback_data === "date_pick:2026-09-21"));
+  assert.ok(required.some((button) => "callback_data" in button && button.callback_data === "date_nav:2026-08"));
+  assert.equal(required.some((button) => "callback_data" in button && button.callback_data === "date_skip"), false);
+  assert.ok(optional.some((button) => "callback_data" in button && button.callback_data === "date_skip"));
 });
 
 test("draft callbacks allow the sender or a current Telegram admin", async () => {
