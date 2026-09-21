@@ -2,7 +2,7 @@ import type { ReceiptFieldDefinition } from "./receipt.js";
 
 export interface AppConfig {
   app: { timezone: string; baseUrl: string };
-  telegram: { botToken: string; botUsername: string; webhookSecret: string };
+  telegram: { botToken: string; botUsername: string; webhookSecret: string; requireBotAdmin: boolean };
   mongo: {
     uri: string;
     databaseName: string;

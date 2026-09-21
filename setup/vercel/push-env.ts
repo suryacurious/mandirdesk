@@ -18,6 +18,7 @@ const variables: VercelVariable[] = [
   { group: "telegram", name: "TELEGRAM_BOT_TOKEN", value: config.telegram.botToken, secret: true },
   { group: "telegram", name: "BOT_USERNAME", value: config.telegram.botUsername, secret: false },
   { group: "telegram", name: "TELEGRAM_WEBHOOK_SECRET", value: config.telegram.webhookSecret, secret: true },
+  { group: "telegram", name: "TELEGRAM_REQUIRE_BOT_ADMIN", value: String(config.telegram.requireBotAdmin), secret: false },
   { group: "mongo", name: "MONGODB_URI", value: config.mongo.uri, secret: true },
   { group: "mongo", name: "MONGODB_DATABASE", value: config.mongo.databaseName, secret: false },
   { group: "google", name: "GOOGLE_CLIENT_ID", value: config.google.clientId, secret: true },

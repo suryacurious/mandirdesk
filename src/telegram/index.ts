@@ -9,6 +9,7 @@ import type { AppContext } from "./context.js";
 import { conversationMiddleware } from "./conversations.js";
 import { commands } from "./commands.js";
 import { callbacks } from "./callbacks.js";
+import { administratorInviteUrl, isAdministratorStatus, requireBotAdministrator } from "./group-access.js";
 
 export function isReplacingFlowCommand(text: string, botUsername: string): boolean {
   const command = text.trim().split(/\s+/, 1)[0]?.toLowerCase();
@@ -29,6 +30,47 @@ export function createBot(deps: BotDependencies, botInfo?: UserFromGetMe): Bot<A
     await deps.commandMenu.syncTemple(newGroupChatId);
   });
 
+  bot.on("my_chat_member", async (ctx) => {
+    const chatType = ctx.chat.type;
+    if (chatType !== "group" && chatType !== "supergroup") return;
+    const previous = ctx.myChatMember.old_chat_member.status;
+    const current = ctx.myChatMember.new_chat_member.status;
+    const wasAdministrator = isAdministratorStatus(previous);
+    const isAdministrator = isAdministratorStatus(current);
+    const isPresent = current === "member" || current === "restricted" || isAdministrator;
+
+    if (isAdministrator && !wasAdministrator) {
+      const temple = await deps.temples.findByGroupChatId(String(ctx.chat.id));
+      if (temple) await deps.commandMenu.syncTemple(String(ctx.chat.id));
+      await ctx.reply(temple
+        ? "✅ MandirDesk is ready. Use /help to see the available commands."
+        : "✅ MandirDesk is ready. Use /help to learn how it works. A group administrator can use /register when the group is ready to create its ledger.");
+      return;
+    }
+
+    const wasAbsent = previous === "left" || previous === "kicked";
+    if (!deps.config.telegram.requireBotAdmin && wasAbsent && isPresent) {
+      await ctx.reply("Welcome to MandirDesk. Use /help to learn how it works and see the commands available in this group.");
+      return;
+    }
+
+    if (deps.config.telegram.requireBotAdmin && isPresent && !isAdministrator) {
+      const text = wasAdministrator
+        ? "MandirDesk has been paused because it is no longer a group administrator. Promote it again to resume commands and receipt flows."
+        : "Welcome to MandirDesk. Make the bot a group administrator before using commands or receipt flows. No extra permissions are required.";
+      await ctx.reply(text, {
+        reply_markup: { inline_keyboard: [[{
+          text: "Add MandirDesk as admin",
+          url: administratorInviteUrl(deps.config.telegram.botUsername),
+        }]] },
+      }).catch((error: unknown) => {
+        console.error("Telegram administrator instructions could not be sent", error instanceof Error ? error.message : "unknown error");
+      });
+    }
+  });
+
+  bot.use(requireBotAdministrator(deps));
+
   bot.use(async (ctx, next) => {
     const chatType = ctx.chat?.type;
     const user = ctx.from;
@@ -38,7 +80,7 @@ export function createBot(deps: BotDependencies, botInfo?: UserFromGetMe): Bot<A
           deps.temples.findByGroupChatId(String(ctx.chat.id)),
           ctx.api.getChatMember(ctx.chat.id, user.id),
         ]);
-        const administrator = member.status === "administrator" || member.status === "creator";
+        const administrator = isAdministratorStatus(member.status);
         await deps.commandMenu.syncMember(String(ctx.chat.id), String(user.id), Boolean(temple), administrator);
       } catch (error) {
         console.error("Telegram member role refresh failed", error instanceof Error ? error.message : "unknown error");
@@ -77,7 +119,7 @@ export function createBot(deps: BotDependencies, botInfo?: UserFromGetMe): Bot<A
     const chatType = ctx.chat.type;
     if (chatType !== "group" && chatType !== "supergroup") return;
     const member = ctx.chatMember.new_chat_member;
-    const administrator = member.status === "administrator" || member.status === "creator";
+    const administrator = isAdministratorStatus(member.status);
     const temple = await deps.temples.findByGroupChatId(String(ctx.chat.id));
     await deps.commandMenu.syncMember(String(ctx.chat.id), String(member.user.id), Boolean(temple), administrator);
   });

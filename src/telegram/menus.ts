@@ -38,6 +38,23 @@ export class TelegramCommandMenu implements CommandMenu {
 
 export async function syncGlobalCommands(api: Api): Promise<void> {
   await Promise.all([
+    api.setMyDefaultAdministratorRights({
+      rights: {
+        is_anonymous: false,
+        can_manage_chat: true,
+        can_delete_messages: false,
+        can_manage_video_chats: false,
+        can_restrict_members: false,
+        can_promote_members: false,
+        can_change_info: false,
+        can_invite_users: false,
+        can_post_stories: false,
+        can_edit_stories: false,
+        can_delete_stories: false,
+        can_send_welcome_messages: false,
+      },
+      for_channels: false,
+    }),
     api.setMyCommands([HELP_COMMAND], { scope: { type: "all_group_chats" } }),
     api.setMyCommands([HELP_COMMAND, REGISTER_COMMAND], { scope: { type: "all_chat_administrators" } }),
     api.setMyCommands([], { scope: { type: "all_private_chats" } }),

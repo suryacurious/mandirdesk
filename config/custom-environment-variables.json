@@ -6,7 +6,8 @@
     "telegram": {
       "botToken": "TELEGRAM_BOT_TOKEN",
       "botUsername": "BOT_USERNAME",
-      "webhookSecret": "TELEGRAM_WEBHOOK_SECRET"
+      "webhookSecret": "TELEGRAM_WEBHOOK_SECRET",
+      "requireBotAdmin": "TELEGRAM_REQUIRE_BOT_ADMIN"
     },
     "mongo": {
       "uri": "MONGODB_URI",

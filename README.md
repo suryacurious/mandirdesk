@@ -13,6 +13,8 @@ All operational dates use Indian Standard Time (`Asia/Kolkata`). MongoDB stores 
 
 There is no group `/start`, `/addquick`, or `/cancel`. Starting `/adddetails` or `/addphoto` replaces that user’s previous receipt flow in that group. Prompts use Telegram force replies; unrelated group messages and bare photos are ignored.
 
+By default, MandirDesk processes no group commands, callbacks, or conversation replies until the bot is a group administrator. When newly added, it explains how to promote it; after promotion, it announces that it is ready. Set `TELEGRAM_REQUIRE_BOT_ADMIN=false` only when this gate is intentionally disabled.
+
 Private `/start <payload>` opens a receipt from a QR or deep link. `/start` without a payload explains that a receipt QR is required. Other private commands are ignored.
 
 ## Receipt behavior
@@ -110,8 +112,8 @@ Google OAuth uses a client ID, client secret, and refresh token so MandirDesk ca
 
 1. Open `@BotFather`, run `/newbot`, and save the token as `TELEGRAM_BOT_TOKEN`.
 2. Save the username without `@` as `BOT_USERNAME`.
-3. Keep privacy mode enabled: Telegram still sends commands and replies to the bot’s force-reply prompts.
-4. Add the bot to the temple group. MandirDesk checks the group’s current administrator list; it does not maintain another admin database.
+3. Keep privacy mode enabled. MandirDesk requires the bot to be a group administrator by default, which also lets Telegram deliver all group messages needed by active conversations.
+4. Add the bot to the temple group using its administrator link, or add it normally and follow the promotion instructions it posts. Telegram always requires a human group administrator to approve this; a bot cannot promote itself. MandirDesk checks current Telegram roles and does not maintain another admin database.
 5. Generate a strong webhook secret, for example `openssl rand -hex 32`, and save it as `TELEGRAM_WEBHOOK_SECRET`.
 
 ### 4. Configure and deploy Vercel

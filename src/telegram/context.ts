@@ -51,9 +51,16 @@ export class GroupContext extends BotContext {
     await this.deps.commandMenu.syncMember(this.chatId, this.userId, Boolean(temple), admin).catch((error: unknown) => {
       console.error("Telegram member command menu refresh failed", error instanceof Error ? error.message : "unknown error");
     });
-    if (!temple) return this.reply(admin
-      ? "This group is not registered. Use /register to set up its temple ledger."
-      : "This group is not registered. Ask a group admin to run /register.");
+    if (!temple) {
+      const commands = [
+        "MandirDesk records temple receipts from this Telegram group, keeps them in a Google Sheets ledger, and creates a private QR receipt link.",
+        "",
+        "/help — show this guide",
+      ];
+      if (admin) commands.push("/register — create the temple ledger when you are ready");
+      else commands.push("A group administrator can register the temple when the group is ready.");
+      return this.reply(commands.join("\n"));
+    }
     await this.deps.commandMenu.syncTemple(this.chatId).catch((error: unknown) => {
       console.error("Telegram command menu refresh failed", error instanceof Error ? error.message : "unknown error");
     });

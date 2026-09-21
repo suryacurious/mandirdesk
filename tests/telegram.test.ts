@@ -7,6 +7,7 @@ import type { ReceiptDraft } from "../src/types/receipt.js";
 import { parseReceiptPayload, receiptPayload } from "../src/integrations/qr.js";
 import { isReplacingFlowCommand } from "../src/telegram/index.js";
 import { datePickerKeyboard } from "../src/telegram/conversations.js";
+import { administratorInviteUrl, isAdministratorStatus, requireBotAdministrator } from "../src/telegram/group-access.js";
 
 const dependencies = {} as BotDependencies;
 
@@ -26,6 +27,53 @@ function draft(owner: string): ReceiptDraft {
 test("Telegram contexts route group and private chats separately", () => {
   assert.ok(BotContext.from(context("group", 1), dependencies) instanceof GroupContext);
   assert.ok(BotContext.from(context("private", 1), dependencies) instanceof PrivateContext);
+});
+
+test("bot administrator access gate covers all group middleware", async () => {
+  let continued = 0;
+  const deps = {
+    config: { telegram: { requireBotAdmin: true } },
+  } as unknown as BotDependencies;
+  const raw = context("group", 7);
+  Object.assign(raw, {
+    me: { id: 100, is_bot: true, first_name: "MandirDesk", username: "MandirDeskTestBot" },
+    api: { getChatMember: async () => ({ status: "member" }) },
+  });
+  await requireBotAdministrator(deps)(raw, async () => { continued += 1; });
+  assert.equal(continued, 0);
+
+  Object.assign(raw, { api: { getChatMember: async () => ({ status: "administrator" }) } });
+  await requireBotAdministrator(deps)(raw, async () => { continued += 1; });
+  assert.equal(continued, 1);
+
+  deps.config.telegram.requireBotAdmin = false;
+  Object.assign(raw, { api: { getChatMember: async () => { throw new Error("must not query"); } } });
+  await requireBotAdministrator(deps)(raw, async () => { continued += 1; });
+  assert.equal(continued, 2);
+});
+
+test("Telegram administrator status and promotion link are explicit", () => {
+  assert.equal(isAdministratorStatus("administrator"), true);
+  assert.equal(isAdministratorStatus("creator"), true);
+  assert.equal(isAdministratorStatus("member"), false);
+  assert.equal(
+    administratorInviteUrl("@MandirDeskTestBot"),
+    "https://t.me/MandirDeskTestBot?startgroup&admin=manage_chat",
+  );
+});
+
+test("help remains useful to every user before registration", async () => {
+  const replies: string[] = [];
+  const raw = context("group", 7);
+  raw.reply = async (text: string) => { replies.push(text); return {} as never; };
+  const deps = {
+    templeService: { findByGroup: async () => undefined },
+    commandMenu: { syncMember: async () => undefined, syncTemple: async () => undefined },
+  } as unknown as BotDependencies;
+  await (BotContext.from(raw, deps) as GroupContext).help();
+  assert.match(replies[0] ?? "", /records temple receipts/);
+  assert.match(replies[0] ?? "", /\/help/);
+  assert.doesNotMatch(replies[0] ?? "", /Use \/register/);
 });
 
 test("receipt deep links preserve identifiers containing underscores", () => {
