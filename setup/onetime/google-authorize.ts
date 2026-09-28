@@ -22,6 +22,15 @@ const authorizationUrl = oauth.generateAuthUrl({
 console.log(`Open this URL in a browser:\n\n${authorizationUrl}\n`);
 
 const redirect = new URL(config.google.redirectUri);
+const authorizationTimeoutMs = 5 * 60 * 1000;
+let timeout: NodeJS.Timeout | undefined;
+
+function shutdown(): void {
+  if (timeout) clearTimeout(timeout);
+  server.close();
+  server.closeAllConnections();
+}
+
 const server = createServer(async (request, response) => {
   try {
     const requestUrl = new URL(request.url ?? "/", config.google.redirectUri);
@@ -35,13 +44,21 @@ const server = createServer(async (request, response) => {
     if (!tokens.refresh_token) throw new Error("Google did not return a refresh token; revoke the app grant and run again");
     console.log(`GOOGLE_REFRESH_TOKEN=${tokens.refresh_token}`);
     response.writeHead(200, { "Content-Type": "text/plain; charset=utf-8" });
+    response.once("finish", shutdown);
     response.end("MandirDesk authorization completed. You may close this tab.");
   } catch (error) {
     response.writeHead(400, { "Content-Type": "text/plain; charset=utf-8" });
+    response.once("finish", shutdown);
     response.end(error instanceof Error ? error.message : "Authorization failed");
-  } finally {
-    server.close();
   }
 });
 
-server.listen(Number(redirect.port || 80), redirect.hostname);
+server.listen(Number(redirect.port || 80), redirect.hostname, () => {
+  timeout = setTimeout(() => {
+    console.error("Google authorization timed out; closing the local callback server.");
+    shutdown();
+  }, authorizationTimeoutMs);
+});
+
+process.once("SIGINT", shutdown);
+process.once("SIGTERM", shutdown);

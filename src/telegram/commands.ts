@@ -25,6 +25,10 @@ export function commands(deps: BotDependencies): Composer<AppContext> {
     const view = BotContext.from(ctx, deps);
     return view instanceof GroupContext ? view.status() : undefined;
   });
+  composer.command("query", (ctx) => {
+    const view = BotContext.from(ctx, deps);
+    return view instanceof GroupContext ? view.query(typeof ctx.match === "string" ? ctx.match : "") : undefined;
+  });
   composer.command("settings", (ctx) => {
     const view = BotContext.from(ctx, deps);
     return view instanceof GroupContext ? view.settings() : undefined;

@@ -14,7 +14,7 @@ import { administratorInviteUrl, isAdministratorStatus, requireBotAdministrator 
 export function isReplacingFlowCommand(text: string, botUsername: string): boolean {
   const command = text.trim().split(/\s+/, 1)[0]?.toLowerCase();
   const username = botUsername.replace(/^@/, "").toLowerCase();
-  return ["register", "adddetails", "addphoto"].some((name) =>
+  return ["register", "adddetails", "addphoto", "query"].some((name) =>
     command === `/${name}` || command === `/${name}@${username}`,
   );
 }

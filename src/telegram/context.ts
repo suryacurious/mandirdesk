@@ -2,15 +2,15 @@ import type { Context } from "grammy";
 import type { ConversationFlavor } from "@grammyjs/conversations";
 import type { BotDependencies } from "./dependencies.js";
 import type { ReceiptDraft, Temple } from "../types/receipt.js";
-import { draftKeyboard, formatDraft, formatReceipt, formatStatus, settingsKeyboard, settingsText, statusKeyboard } from "./presentation.js";
+import { draftKeyboard, formatDraft, formatReceipt, formatStatus, queryAnswerForTelegram, settingsKeyboard, settingsText, statusKeyboard } from "./presentation.js";
 import { parseReceiptPayload } from "../integrations/qr.js";
 
 export type AppContext = Context & ConversationFlavor<Context>;
 type ReplyOptions = NonNullable<Parameters<Context["reply"]>[1]>;
-export const CONVERSATIONS = ["register", "details", "photo", "completeDraft", "editField", "addSchemaField", "editSchemaField"] as const;
+export const CONVERSATIONS = ["register", "details", "photo", "query", "completeDraft", "editField", "addSchemaField", "editSchemaField"] as const;
 
 export class BotContext {
-  protected constructor(readonly raw: AppContext, protected readonly deps: BotDependencies) {}
+  protected constructor(readonly raw: AppContext, protected readonly deps: BotDependencies) { }
 
   static from(raw: AppContext, deps: BotDependencies): BotContext {
     if (raw.chat?.type === "group" || raw.chat?.type === "supergroup") return new GroupContext(raw, deps);
@@ -64,7 +64,13 @@ export class GroupContext extends BotContext {
     await this.deps.commandMenu.syncTemple(this.chatId).catch((error: unknown) => {
       console.error("Telegram command menu refresh failed", error instanceof Error ? error.message : "unknown error");
     });
-    const commands = ["/adddetails — guided receipt entry", "/addphoto — read a receipt photo", "/status — daily totals and 7-day graph", "/help — show this guide"];
+    const commands = [
+      "/adddetails — guided receipt entry",
+      "/addphoto — read a receipt photo",
+      "/status — daily and all-time totals",
+      "/query — ask about the complete ledger",
+      "/help — show this guide",
+    ];
     if (admin) commands.push("/settings — receipt fields and sheet settings");
     return this.reply(commands.join("\n"));
   }
@@ -97,6 +103,21 @@ export class GroupContext extends BotContext {
     if (!temple) return this.reply("This group is not registered.");
     const report = await this.deps.statusService.report(temple.id);
     return this.reply(formatStatus(report), { parse_mode: "HTML", reply_markup: statusKeyboard(report.days) });
+  }
+
+  async query(question: string): Promise<unknown> {
+    const temple = await this.temple();
+    if (!temple) return this.reply("This group is not registered.");
+    if (!question.trim()) return this.replaceConversation("query");
+    await this.raw.replyWithChatAction("typing").catch(() => undefined);
+    try {
+      const answer = await this.deps.queryService.answer(temple, question);
+      const rendered = queryAnswerForTelegram(answer);
+      return this.reply(rendered.html, { parse_mode: "HTML" }).catch(() => this.reply(rendered.plain));
+    } catch (error) {
+      console.error("Ledger query failed", error instanceof Error ? error.message : "unknown error");
+      return this.reply("I couldn't query the ledger right now. Please try again.");
+    }
   }
 
   async settings(): Promise<unknown> {

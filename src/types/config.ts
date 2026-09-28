@@ -37,8 +37,9 @@ export interface AppConfig {
   };
   openRouter: {
     apiKey: string;
-    model: string;
-    numericModel: string;
+    receiptModel: string;
+    numericReceiptModel: string;
+    ledgerQueryModel: string;
     apiUrl: string;
     referer: string;
     appTitle: string;
@@ -47,6 +48,7 @@ export interface AppConfig {
     temperature: number;
     maxTokens: number;
     reasoningEnabled: boolean;
+    queryPrompt: string;
   };
   defaults: { receiptFields: ReceiptFieldDefinition[] };
 }

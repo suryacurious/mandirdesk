@@ -33,6 +33,7 @@ class FakeLedger implements Ledger {
   async appendReceiptIfAbsent(_temple: Temple, receipt: Receipt): Promise<void> { this.appendCount += 1; this.lastReceipt = receipt; }
   async markDelivered(): Promise<void> { this.deliveredCount += 1; }
   async synchronizeSchema(): Promise<void> { this.schemaSyncCount += 1; }
+  async snapshot() { return { rows: [["Amount"], [100]] }; }
 }
 
 const clock = () => new FixedClock("Asia/Kolkata", new Date("2026-09-20T04:30:00.000Z"));
@@ -74,6 +75,16 @@ test("draft replacement and schema snapshots persist without expiry", async () =
   assert.equal(await drafts.find(first.id), undefined);
   assert.ok(await drafts.find(second.id));
   assert.equal("expiresAt" in second, false);
+});
+
+test("receipt drafts track every interactive review message without duplicates", async () => {
+  const drafts = new MemoryDraftRepository();
+  const service = new ReceiptService(drafts, new MemoryReceiptRepository(), new FakeLedger(), new SequenceIdentifier(), clock());
+  const created = await service.startDraft(temple(), "42", "Test User", { amount: 100, paymentMode: "Cash" });
+  await service.trackInteractiveMessage(created.id, 10);
+  await service.trackInteractiveMessage(created.id, 10);
+  await service.trackInteractiveMessage(created.id, 20);
+  assert.deepEqual((await drafts.find(created.id))?.interactiveMessageIds, [10, 20]);
 });
 
 test("confirmation requires configured fields and is atomic", async () => {
@@ -184,6 +195,7 @@ test("status reports seven IST days and selects one day's payment split", async 
   assert.equal(report.days[6]?.date, "2026-09-20");
   assert.deepEqual(report.selected.totals, { totalCash: 100, totalUpi: 0, grandTotal: 100 });
   assert.deepEqual(report.periodTotal, { totalCash: 100, totalUpi: 250, grandTotal: 350 });
+  assert.deepEqual(report.allTimeTotal, { totalCash: 100, totalUpi: 250, grandTotal: 350 });
 });
 
 test("conversation checkpoints have no automatic expiry", async () => {

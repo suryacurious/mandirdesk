@@ -25,8 +25,9 @@
     },
     "openRouter": {
       "apiKey": "OPENROUTER_API_KEY",
-      "model": "OCR_MODEL",
-      "numericModel": "OCR_NUMERIC_MODEL",
+      "receiptModel": "OPENROUTER_RECEIPT_MODEL",
+      "numericReceiptModel": "OPENROUTER_NUMERIC_RECEIPT_MODEL",
+      "ledgerQueryModel": "OPENROUTER_LEDGER_QUERY_MODEL",
       "referer": "OPENROUTER_REFERER"
     }
   }

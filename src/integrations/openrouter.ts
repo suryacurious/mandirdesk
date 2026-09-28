@@ -34,7 +34,7 @@ export class OpenRouterReceiptReader implements ReceiptReader {
 
   async read(image: Buffer, mimeType: string, fields: ReceiptFieldDefinition[]): Promise<Partial<Record<string, ReceiptFieldValue>>> {
     const active = fields.filter((field) => field.active);
-    const first = await this.request(image, mimeType, active, this.config.basePrompt, this.config.model);
+    const first = await this.request(image, mimeType, active, this.config.basePrompt, this.config.receiptModel);
     if (!first) return {};
     const result = this.normalize(first, active);
     const numericFields = active.filter((field) => field.key === "receiptNo" || field.type === "money");
@@ -44,7 +44,7 @@ export class OpenRouterReceiptReader implements ReceiptReader {
       mimeType,
       numericFields,
       "Read only the handwritten receipt number and numeric money fields from the receipt. Use the printed labels and boxes as location anchors. Return no other fields and never infer a digit.",
-      this.config.numericModel,
+      this.config.numericReceiptModel,
     );
     return numeric ? { ...result, ...this.normalize(numeric, numericFields) } : result;
   }

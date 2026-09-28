@@ -22,7 +22,10 @@ try {
       ));
       synchronized += 1;
     } catch (error) {
-      if (error instanceof GrammyError && error.error_code === 403) {
+      if (error instanceof GrammyError && (
+        error.error_code === 403
+        || (error.error_code === 400 && error.description === "Bad Request: chat not found")
+      )) {
         inaccessible += 1;
         continue;
       }

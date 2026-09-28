@@ -5,6 +5,7 @@ import { BotContext, GroupContext, PrivateContext, type AppContext } from "../sr
 import { REGISTERED_PUBLIC_COMMANDS, TelegramCommandMenu } from "../src/telegram/menus.js";
 import type { ReceiptDraft } from "../src/types/receipt.js";
 import { parseReceiptPayload, receiptPayload } from "../src/integrations/qr.js";
+import { staleConversationSkip } from "../src/telegram/callbacks.js";
 import { isReplacingFlowCommand } from "../src/telegram/index.js";
 import { datePickerKeyboard, isSingleEmail } from "../src/telegram/conversations.js";
 import { administratorInviteUrl, isAdministratorStatus, requireBotAdministrator } from "../src/telegram/group-access.js";
@@ -98,6 +99,7 @@ test("new flow commands replace persisted conversations", () => {
   assert.equal(isReplacingFlowCommand("/adddetails", "mandirdesk_bot"), true);
   assert.equal(isReplacingFlowCommand("/addphoto@mandirdesk_bot", "mandirdesk_bot"), true);
   assert.equal(isReplacingFlowCommand("/register", "mandirdesk_bot"), true);
+  assert.equal(isReplacingFlowCommand("/query", "mandirdesk_bot"), true);
   assert.equal(isReplacingFlowCommand("/status", "mandirdesk_bot"), false);
   assert.equal(isReplacingFlowCommand("/adddetails@another_bot", "mandirdesk_bot"), false);
 });
@@ -132,9 +134,15 @@ test("status presentation uses INR, a seven-day graph, and daily buttons", () =>
     date: `2026-09-${String(14 + index).padStart(2, "0")}`,
     totals: { totalCash: index * 10, totalUpi: index * 20, grandTotal: index * 30 },
   }));
-  const text = formatStatus({ selected: days[6]!, days, periodTotal: { totalCash: 210, totalUpi: 420, grandTotal: 630 } });
+  const text = formatStatus({
+    selected: days[6]!, days,
+    periodTotal: { totalCash: 210, totalUpi: 420, grandTotal: 630 },
+    allTimeTotal: { totalCash: 1000, totalUpi: 2000, grandTotal: 3000 },
+  });
   assert.match(text, /Cash: <b>₹60<\/b>/);
   assert.match(text, /7-day total: <b>₹630<\/b>/);
+  assert.match(text, /All time/);
+  assert.match(text, /₹3,000/);
   assert.match(text, /█/);
   assert.doesNotMatch(text, /Today \(IST\)/);
   const callbacks = statusKeyboard(days).inline_keyboard.flat()
@@ -151,8 +159,15 @@ test("draft callbacks allow the sender or a current Telegram admin", async () =>
   assert.equal(await other.canManage(draft("7")), false);
 });
 
+test("completed conversation Skip callbacks are recognized for keyboard cleanup", () => {
+  assert.match("date_skip", staleConversationSkip);
+  assert.match("skip_field:notes", staleConversationSkip);
+  assert.match("field_choice:paymentMode:skip", staleConversationSkip);
+  assert.doesNotMatch("field_choice:paymentMode:0", staleConversationSkip);
+});
+
 test("registered menus expose only the agreed group commands", () => {
-  assert.deepEqual(REGISTERED_PUBLIC_COMMANDS.map(({ command }) => command), ["help", "adddetails", "addphoto", "status"]);
+  assert.deepEqual(REGISTERED_PUBLIC_COMMANDS.map(({ command }) => command), ["help", "adddetails", "addphoto", "status", "query"]);
   const commands: readonly string[] = REGISTERED_PUBLIC_COMMANDS.map(({ command }) => command);
   assert.equal(commands.includes("cancel"), false);
   assert.equal(commands.includes("addquick"), false);
@@ -172,8 +187,8 @@ test("registered menu synchronization sets member and administrator chat scopes"
     { type: "chat", chat_id: -5518491624 },
     { type: "chat_administrators", chat_id: -5518491624 },
   ]);
-  assert.deepEqual(calls[0]?.commands.map(({ command }) => command), ["help", "adddetails", "addphoto", "status"]);
-  assert.deepEqual(calls[1]?.commands.map(({ command }) => command), ["help", "adddetails", "addphoto", "status", "settings"]);
+  assert.deepEqual(calls[0]?.commands.map(({ command }) => command), ["help", "adddetails", "addphoto", "status", "query"]);
+  assert.deepEqual(calls[1]?.commands.map(({ command }) => command), ["help", "adddetails", "addphoto", "status", "query", "settings"]);
 });
 
 test("legacy member command overrides are cleared so group scopes apply", async () => {

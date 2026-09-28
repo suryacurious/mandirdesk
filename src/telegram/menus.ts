@@ -5,6 +5,7 @@ export const REGISTERED_PUBLIC_COMMANDS = [
   { command: "adddetails", description: "Guided receipt entry" },
   { command: "addphoto", description: "Read a receipt photo" },
   { command: "status", description: "Daily totals and 7-day graph" },
+  { command: "query", description: "Ask a question about the ledger" },
 ] as const;
 const HELP_COMMAND = { command: "help", description: "Available commands" } as const;
 const REGISTER_COMMAND = { command: "register", description: "Register this temple group" } as const;

@@ -3,7 +3,7 @@ import { createConversation, type Conversation, type ConversationFlavor } from "
 import type { BotDependencies } from "./dependencies.js";
 import type { ReceiptFieldDefinition, ReceiptFieldType, ReceiptFieldValue } from "../types/receipt.js";
 import { activeFields, normalizeFieldValue } from "../types/receipt-fields.js";
-import { draftKeyboard, escapeHtml, formatDraft } from "./presentation.js";
+import { draftKeyboard, escapeHtml, formatDraft, queryAnswerForTelegram } from "./presentation.js";
 
 type ConversationContext = Context;
 type Handle = Conversation<Context, ConversationContext>;
@@ -144,7 +144,9 @@ async function askField(conversation: Handle, ctx: Context, field: ReceiptFieldD
     });
     const answer = await conversation.waitUntil((candidate) => {
       const data = candidate.callbackQuery?.data;
-      return candidate.from?.id === ctx.from?.id && typeof data === "string" && data.startsWith(`field_choice:${field.key}:`);
+      return candidate.from?.id === ctx.from?.id
+        && candidate.callbackQuery?.message?.message_id === prompt.message_id
+        && typeof data === "string" && data.startsWith(`field_choice:${field.key}:`);
     }, { otherwise: () => conversation.skip({ next: true }) });
     const selected = answer.callbackQuery?.data?.split(":").at(-1);
     await answer.answerCallbackQuery();
@@ -167,7 +169,9 @@ async function askField(conversation: Handle, ctx: Context, field: ReceiptFieldD
     }
     const answer = await conversation.waitUntil((candidate) => {
       const text = threadedText(candidate, prompt.message_id, ctx.from?.id ?? 0);
-      const skip = candidate.from?.id === ctx.from?.id && candidate.callbackQuery?.data === `skip_field:${field.key}`;
+      const skip = candidate.from?.id === ctx.from?.id
+        && candidate.callbackQuery?.message?.message_id === skipMessageId
+        && candidate.callbackQuery?.data === `skip_field:${field.key}`;
       return text || skip;
     }, { otherwise: () => conversation.skip({ next: true }) });
     if (answer.callbackQuery?.data) {
@@ -176,7 +180,15 @@ async function askField(conversation: Handle, ctx: Context, field: ReceiptFieldD
       return "";
     }
     const value = normalizeFieldValue(field, answer.msg?.text ?? "");
-    if (value !== undefined) return value;
+    if (value !== undefined) {
+      if (skipMessageId) {
+        await answer.api.editMessageText(ctx.chat?.id ?? 0, skipMessageId, `${field.label}: provided`).catch(() => undefined);
+      }
+      return value;
+    }
+    if (skipMessageId) {
+      await answer.api.editMessageText(ctx.chat?.id ?? 0, skipMessageId, `${field.label}: previous entry was invalid`).catch(() => undefined);
+    }
     await answer.reply(field.type === "money" ? "Enter a positive amount." : `Enter one of: ${field.choices?.join(", ") ?? "a valid value"}.`);
     ctx = answer;
   }
@@ -198,8 +210,9 @@ async function collectMissingFields(
   return values;
 }
 
-function review(ctx: Context, draft: Awaited<ReturnType<BotDependencies["receiptService"]["startDraft"]>>): Promise<unknown> {
-  return ctx.reply(formatDraft(draft), { parse_mode: "HTML", reply_markup: draftKeyboard(draft) });
+async function review(conversation: Handle, deps: BotDependencies, ctx: Context, draft: Awaited<ReturnType<BotDependencies["receiptService"]["startDraft"]>>): Promise<void> {
+  const message = await ctx.reply(formatDraft(draft), { parse_mode: "HTML", reply_markup: draftKeyboard(draft) });
+  await conversation.external(() => deps.receiptService.trackInteractiveMessage(draft.id, message.message_id));
 }
 
 function registrationConversation(deps: BotDependencies) {
@@ -241,7 +254,7 @@ function detailsConversation(deps: BotDependencies) {
       if (!freshTemple) throw new Error("Temple not found");
       return deps.receiptService.startDraft(freshTemple, String(ctx.from?.id ?? ""), telegramDisplayName(ctx), values);
     });
-    await review(ctx, draft);
+    await review(conversation, deps, ctx, draft);
   };
 }
 
@@ -275,7 +288,27 @@ function photoConversation(deps: BotDependencies) {
       if (!freshTemple) throw new Error("Temple not found");
       return deps.receiptService.startDraft(freshTemple, String(ctx.from?.id ?? ""), telegramDisplayName(ctx), completedValues);
     });
-    await review(photoCtx, draft);
+    await review(conversation, deps, photoCtx, draft);
+  };
+}
+
+function queryConversation(deps: BotDependencies) {
+  return async (conversation: Handle, ctx: Context): Promise<void> => {
+    const question = await askText(conversation, ctx, "Reply with your question about the receipt ledger:");
+    const temple = await conversation.external(() => deps.temples.findByGroupChatId(String(ctx.chat?.id ?? "")));
+    if (!temple) {
+      await ctx.reply("This group is not registered.");
+      return;
+    }
+    await ctx.replyWithChatAction("typing").catch(() => undefined);
+    try {
+      const answer = await conversation.external(() => deps.queryService.answer(temple, question));
+      const rendered = queryAnswerForTelegram(answer);
+      await ctx.reply(rendered.html, { parse_mode: "HTML" }).catch(() => ctx.reply(rendered.plain));
+    } catch (error) {
+      console.error("Ledger query failed", error instanceof Error ? error.message : "unknown error");
+      await ctx.reply("I couldn't query the ledger right now. Please try again.");
+    }
   };
 }
 
@@ -293,7 +326,7 @@ function completeDraftConversation(deps: BotDependencies) {
       const next = await conversation.external(() => deps.receiptService.setValue(draft.id, field.key, values[field.key] ?? ""));
       if (next) updated = next;
     }
-    await review(ctx, updated);
+    await review(conversation, deps, ctx, updated);
   };
 }
 
@@ -304,7 +337,7 @@ function editFieldConversation(deps: BotDependencies) {
     if (!draft || !field) return;
     const value = await askField(conversation, ctx, { ...field, required: true }, deps.config.app.timezone);
     const updated = await conversation.external(() => deps.receiptService.setValue(draftId, key, value));
-    if (updated) await review(ctx, updated);
+    if (updated) await review(conversation, deps, ctx, updated);
   };
 }
 
@@ -342,6 +375,7 @@ export function conversationMiddleware(deps: BotDependencies): MiddlewareFn<Conv
     createConversation(registrationConversation(deps), { id: "register", parallel: true }),
     createConversation(detailsConversation(deps), { id: "details", parallel: true }),
     createConversation(photoConversation(deps), { id: "photo", parallel: true }),
+    createConversation(queryConversation(deps), { id: "query", parallel: true }),
     createConversation(completeDraftConversation(deps), { id: "completeDraft", parallel: true }),
     createConversation(editFieldConversation(deps), { id: "editField", parallel: true }),
     createConversation(addSchemaFieldConversation(deps), { id: "addSchemaField", parallel: true }),

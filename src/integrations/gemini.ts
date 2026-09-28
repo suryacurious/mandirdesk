@@ -7,10 +7,62 @@ interface GeminiResponse {
   candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }>;
   error?: { message?: string };
 }
+interface GeminiTextRequest {
+  prompt: string;
+  systemPrompt?: string;
+  image?: { data: Buffer; mimeType: string };
+  responseMimeType?: string;
+}
 type RawValues = Record<string, unknown>;
 
 export class ReceiptReaderUnavailableError extends Error {
   constructor(message: string) { super(message); this.name = "ReceiptReaderUnavailableError"; }
+}
+
+export class GeminiTextClient {
+  constructor(protected readonly config: AppConfig["gemini"]) {}
+
+  protected async generate(request: GeminiTextRequest): Promise<string> {
+    if (!this.config.apiKey.trim()) throw new Error("Gemini is not configured");
+    const parts: Array<{ text: string } | { inlineData: { mimeType: string; data: string } }> = [
+      { text: request.prompt },
+    ];
+    if (request.image) {
+      parts.push({ inlineData: { mimeType: request.image.mimeType, data: request.image.data.toString("base64") } });
+    }
+    let response: Response;
+    try {
+      response = await fetch(`${this.config.apiUrl}/models/${encodeURIComponent(this.config.model)}:generateContent`, {
+        method: "POST",
+        signal: AbortSignal.timeout(this.config.requestTimeoutMs),
+        headers: { "Content-Type": "application/json", "x-goog-api-key": this.config.apiKey },
+        body: JSON.stringify({
+          ...(request.systemPrompt ? { systemInstruction: { parts: [{ text: request.systemPrompt }] } } : {}),
+          contents: [{ role: "user", parts }],
+          generationConfig: {
+            temperature: this.config.temperature,
+            maxOutputTokens: this.config.maxTokens,
+            ...(request.responseMimeType ? { responseMimeType: request.responseMimeType } : {}),
+          },
+        }),
+      });
+    } catch (error) {
+      throw new Error(`Gemini request failed: ${error instanceof Error ? error.message : "network error"}`);
+    }
+    let payload: GeminiResponse;
+    try {
+      payload = (await response.json()) as GeminiResponse;
+    } catch {
+      throw new Error(`Gemini returned an invalid HTTP ${response.status} response`);
+    }
+    if (!response.ok) {
+      const detail = payload.error?.message?.trim();
+      throw new Error(`Gemini request failed with HTTP ${response.status}${detail ? `: ${detail}` : ""}`);
+    }
+    const content = payload.candidates?.[0]?.content?.parts?.map((part) => part.text ?? "").join("").trim();
+    if (!content) throw new Error("Gemini response was empty");
+    return content;
+  }
 }
 
 function identifier(value: string): string {
@@ -40,52 +92,24 @@ function rawFieldValue(values: RawValues, field: ReceiptFieldDefinition): unknow
   return Object.entries(values).find(([key]) => aliases.has(identifier(key)))?.[1];
 }
 
-export class GeminiReceiptReader implements ReceiptReader {
-  constructor(private readonly config: AppConfig["gemini"]) {}
-
+export class GeminiReceiptReader extends GeminiTextClient implements ReceiptReader {
   async read(image: Buffer, mimeType: string, fields: ReceiptFieldDefinition[]): Promise<Partial<Record<string, ReceiptFieldValue>>> {
-    if (!this.config.apiKey.trim()) throw new ReceiptReaderUnavailableError("Gemini OCR is not configured");
     const active = fields.filter((field) => field.active);
     const requested = active.map((field) => ({
       key: field.key, label: field.label, type: field.type, hint: field.ocrHint, choices: field.choices,
     }));
     const exactKeys = Object.fromEntries(active.map((field) => [field.key, null]));
     const instruction = `${this.config.basePrompt}\nMap all visible handwritten values to every matching configured field below. Return only one flat JSON object using these exact keys: ${JSON.stringify(exactKeys)}. Preserve handwritten text in its original script. Use a number for money. Use null or omit a key only when its value is genuinely unreadable.\nConfigured field instructions: ${JSON.stringify(requested)}`;
-    let response: Response;
+    let content: string;
     try {
-      response = await fetch(`${this.config.apiUrl}/models/${encodeURIComponent(this.config.model)}:generateContent`, {
-        method: "POST",
-        signal: AbortSignal.timeout(this.config.requestTimeoutMs),
-        headers: { "Content-Type": "application/json", "x-goog-api-key": this.config.apiKey },
-        body: JSON.stringify({
-          contents: [{ role: "user", parts: [
-            { text: instruction },
-            { inlineData: { mimeType, data: image.toString("base64") } },
-          ] }],
-          generationConfig: {
-            temperature: this.config.temperature,
-            maxOutputTokens: this.config.maxTokens,
-            responseMimeType: "application/json",
-          },
-        }),
+      content = await this.generate({
+        prompt: instruction,
+        image: { data: image, mimeType },
+        responseMimeType: "application/json",
       });
     } catch (error) {
-      throw new ReceiptReaderUnavailableError(`Gemini OCR request failed: ${error instanceof Error ? error.message : "network error"}`);
+      throw new ReceiptReaderUnavailableError(`Gemini OCR unavailable: ${error instanceof Error ? error.message : "unknown error"}`);
     }
-    let payload: GeminiResponse;
-    try {
-      payload = (await response.json()) as GeminiResponse;
-    } catch {
-      throw new ReceiptReaderUnavailableError(`Gemini OCR returned an invalid HTTP ${response.status} response`);
-    }
-    if (!response.ok) {
-      const detail = payload.error?.message?.trim();
-      throw new ReceiptReaderUnavailableError(
-        `Gemini OCR request failed with HTTP ${response.status}${detail ? `: ${detail}` : ""}`,
-      );
-    }
-    const content = payload.candidates?.[0]?.content?.parts?.map((part) => part.text ?? "").join("");
-    if (!content) throw new ReceiptReaderUnavailableError("Gemini OCR response was empty");
     const values = parseObject(content);
     const result: Partial<Record<string, ReceiptFieldValue>> = {};
     for (const field of active) {

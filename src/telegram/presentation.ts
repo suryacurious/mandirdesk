@@ -6,6 +6,16 @@ export function escapeHtml(value: unknown): string {
   return String(value).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 }
 
+export function queryAnswerForTelegram(answer: string): { html: string; plain: string } {
+  const maximumLength = 3900;
+  const shortened = answer.length <= maximumLength ? answer : `${answer.slice(0, maximumLength - 1)}…`;
+  const plain = shortened
+    .replace(/<[^>]*>/g, "")
+    .replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&amp;/g, "&")
+    .replace(/&quot;/g, "\"").replace(/&#(?:39|x27);/gi, "'");
+  return { html: shortened, plain };
+}
+
 export function formatDraft(draft: ReceiptDraft): string {
   const lines = activeFields(draft.schema).map((field) => {
     const value = draft.data.values[field.key];
@@ -60,7 +70,7 @@ export function formatStatus(report: StatusReport): string {
       : 0;
     return `${dateLabel(day.date, "short").padEnd(6)} ${"█".repeat(filled)}${"░".repeat(10 - filled)} ${inr(day.totals.grandTotal)}`;
   }).join("\n");
-  return `<b>Collections · ${escapeHtml(dateLabel(report.selected.date, "long"))}</b>\n\nCash: <b>${inr(report.selected.totals.totalCash)}</b>\nUPI: <b>${inr(report.selected.totals.totalUpi)}</b>\nTotal: <b>${inr(report.selected.totals.grandTotal)}</b>\n\n<b>Last 7 days</b>\n<pre>${escapeHtml(graph)}</pre>7-day total: <b>${inr(report.periodTotal.grandTotal)}</b>`;
+  return `<b>Collections · ${escapeHtml(dateLabel(report.selected.date, "long"))}</b>\n\nCash: <b>${inr(report.selected.totals.totalCash)}</b>\nUPI: <b>${inr(report.selected.totals.totalUpi)}</b>\nTotal: <b>${inr(report.selected.totals.grandTotal)}</b>\n\n<b>Last 7 days</b>\n<pre>${escapeHtml(graph)}</pre>7-day total: <b>${inr(report.periodTotal.grandTotal)}</b>\n\n<b>All time</b>\nCash: <b>${inr(report.allTimeTotal.totalCash)}</b>\nUPI: <b>${inr(report.allTimeTotal.totalUpi)}</b>\nTotal: <b>${inr(report.allTimeTotal.grandTotal)}</b>`;
 }
 
 export function statusKeyboard(days: DailyTotals[]): InlineKeyboard {

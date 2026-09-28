@@ -39,6 +39,7 @@ export interface ReceiptDraft {
   status: DraftStatus;
   createdAt: Date;
   updatedAt: Date;
+  interactiveMessageIds?: number[];
 }
 
 export interface Receipt {
@@ -57,5 +58,11 @@ export interface Receipt {
 export interface ReceiptView { templeId: string; receiptCode: string; privateChatId: string; viewedAt: Date }
 export interface DashboardTotals { totalCash: number; totalUpi: number; grandTotal: number }
 export interface DailyTotals { date: string; totals: DashboardTotals }
-export interface StatusReport { selected: DailyTotals; days: DailyTotals[]; periodTotal: DashboardTotals }
+export interface StatusReport {
+  selected: DailyTotals;
+  days: DailyTotals[];
+  periodTotal: DashboardTotals;
+  allTimeTotal: DashboardTotals;
+}
+export interface LedgerSnapshot { rows: Array<Array<string | number>> }
 export interface RegistrationReservation { groupChatId: string; userId: string; state: "running" | "failed"; error?: string; updatedAt: Date }

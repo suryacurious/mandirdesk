@@ -1,7 +1,7 @@
 import { google } from "googleapis";
 import type { AppConfig } from "../types/config.js";
 import type { Ledger } from "../services/contracts.js";
-import type { Receipt, ReceiptFieldDefinition, Temple } from "../types/receipt.js";
+import type { LedgerSnapshot, Receipt, ReceiptFieldDefinition, Temple } from "../types/receipt.js";
 
 function columnName(index: number): string {
   let result = "";
@@ -10,6 +10,20 @@ function columnName(index: number): string {
   }
   return result;
 }
+
+const COLUMN_METADATA_KEY = "mandirdeskColumn";
+const CODE_KEY = "system:code";
+const LOGGED_AT_KEY = "system:loggedAt";
+const DELIVERED_KEY = "system:delivered";
+const ADDED_BY_KEY = "system:addedBy";
+
+interface ColumnBinding {
+  key: string;
+  header: string;
+  preferredColumn: number;
+}
+
+type ColumnMap = Map<string, number>;
 
 export class GoogleLedger implements Ledger {
   private readonly auth;
@@ -86,11 +100,11 @@ export class GoogleLedger implements Ledger {
         valueInputOption: "USER_ENTERED",
         data: [
           { range: `'${receipts}'!A1:${columnName(headers.length - 1)}1`, values: [headers] },
-          { range: `'${this.config.tabs.dashboard}'!A1:B4`, values: [
-            ["Metric", "Today (INR)"],
-            ["Cash", `=SUMIFS('${receipts}'!${amountColumn}:${amountColumn},'${receipts}'!${modeColumn}:${modeColumn},"Cash",'${receipts}'!B:B,">="&TODAY(),'${receipts}'!B:B,"<"&TODAY()+1)`],
-            ["UPI", `=SUMIFS('${receipts}'!${amountColumn}:${amountColumn},'${receipts}'!${modeColumn}:${modeColumn},"UPI",'${receipts}'!B:B,">="&TODAY(),'${receipts}'!B:B,"<"&TODAY()+1)`],
-            ["Grand Total", "=SUM(B2:B3)"],
+          { range: `'${this.config.tabs.dashboard}'!A1:C4`, values: [
+            ["Metric", "Today (INR)", "All Time (INR)"],
+            ["Cash", `=SUMIFS('${receipts}'!${amountColumn}:${amountColumn},'${receipts}'!${modeColumn}:${modeColumn},"Cash",'${receipts}'!B:B,">="&TODAY(),'${receipts}'!B:B,"<"&TODAY()+1)`, `=SUMIF('${receipts}'!${modeColumn}:${modeColumn},"Cash",'${receipts}'!${amountColumn}:${amountColumn})`],
+            ["UPI", `=SUMIFS('${receipts}'!${amountColumn}:${amountColumn},'${receipts}'!${modeColumn}:${modeColumn},"UPI",'${receipts}'!B:B,">="&TODAY(),'${receipts}'!B:B,"<"&TODAY()+1)`, `=SUMIF('${receipts}'!${modeColumn}:${modeColumn},"UPI",'${receipts}'!${amountColumn}:${amountColumn})`],
+            ["Grand Total", "=SUM(B2:B3)", "=SUM(C2:C3)"],
           ] },
         ],
       },
@@ -107,6 +121,7 @@ export class GoogleLedger implements Ledger {
         }],
       },
     });
+    await this.ensureColumnBindings(sheetId, fields);
   }
 
   private headers(fields: ReceiptFieldDefinition[]): string[] {
@@ -120,37 +135,156 @@ export class GoogleLedger implements Ledger {
     return headers;
   }
 
-  async synchronizeSchema(temple: Temple): Promise<void> {
-    const headers = this.headers(temple.schema.fields);
+  private bindings(fields: ReceiptFieldDefinition[]): ColumnBinding[] {
+    return [
+      { key: CODE_KEY, header: this.config.metadataHeaders.code, preferredColumn: 0 },
+      { key: LOGGED_AT_KEY, header: this.config.metadataHeaders.loggedAt, preferredColumn: 1 },
+      { key: DELIVERED_KEY, header: this.config.metadataHeaders.delivered, preferredColumn: 2 },
+      { key: ADDED_BY_KEY, header: this.config.metadataHeaders.addedBy, preferredColumn: this.config.metadataColumns.addedBy },
+      ...fields.map((field) => ({
+        key: `field:${field.key}`,
+        header: field.active ? field.label : `${field.label} (Inactive)`,
+        preferredColumn: field.sheetColumn,
+      })),
+    ];
+  }
+
+  private async ensureColumnBindings(sheetId: string, fields: ReceiptFieldDefinition[]): Promise<ColumnMap> {
+    const receipts = this.config.tabs.receipts;
+    const [spreadsheet, headerResponse, metadataResponse] = await Promise.all([
+      this.sheets.spreadsheets.get({
+        spreadsheetId: sheetId,
+        fields: "sheets(properties(sheetId,title,gridProperties(columnCount)))",
+      }),
+      this.sheets.spreadsheets.values.get({ spreadsheetId: sheetId, range: `'${receipts}'!1:1` }),
+      this.sheets.spreadsheets.developerMetadata.search({
+        spreadsheetId: sheetId,
+        requestBody: { dataFilters: [{ developerMetadataLookup: { metadataKey: COLUMN_METADATA_KEY } }] },
+      }),
+    ]);
+    const sheet = spreadsheet.data.sheets?.find((candidate) => candidate.properties?.title === receipts);
+    const receiptSheetId = sheet?.properties?.sheetId;
+    if (receiptSheetId === undefined || receiptSheetId === null) throw new Error(`Google Sheet tab not found: ${receipts}`);
+    const columnCount = sheet?.properties?.gridProperties?.columnCount ?? 0;
+    const headers = (headerResponse.data.values?.[0] ?? []).map((value) => String(value));
+    const columns: ColumnMap = new Map();
+
+    for (const match of metadataResponse.data.matchedDeveloperMetadata ?? []) {
+      const metadata = match.developerMetadata;
+      const range = metadata?.location?.dimensionRange;
+      if (metadata?.metadataKey !== COLUMN_METADATA_KEY || !metadata.metadataValue) continue;
+      if (range?.sheetId !== receiptSheetId || range.dimension !== "COLUMNS" || range.startIndex === undefined || range.startIndex === null) continue;
+      const existingColumn = columns.get(metadata.metadataValue);
+      if (existingColumn !== undefined && existingColumn !== range.startIndex) {
+        throw new Error(`Conflicting MandirDesk column metadata: ${metadata.metadataValue}`);
+      }
+      columns.set(metadata.metadataValue, range.startIndex);
+    }
+
+    const required = this.bindings(fields);
+    const occupied = new Set(columns.values());
+    const legacySheet = columns.size === 0;
+    const additions: Array<{ binding: ColumnBinding; column: number }> = [];
+    let nextColumn = Math.max(headers.length - 1, ...occupied);
+
+    for (const binding of required) {
+      if (columns.has(binding.key)) continue;
+      const headerMatches = headers
+        .map((header, index) => header === binding.header && !occupied.has(index) ? index : -1)
+        .filter((index) => index >= 0);
+      if (headerMatches.length > 1) throw new Error(`Duplicate Google Sheet header: ${binding.header}`);
+      let column = headerMatches[0];
+      if (column === undefined && !occupied.has(binding.preferredColumn)
+        && (legacySheet || (headers[binding.preferredColumn] ?? "") === "")) {
+        column = binding.preferredColumn;
+      }
+      if (column === undefined) {
+        do { nextColumn += 1; } while (occupied.has(nextColumn));
+        column = nextColumn;
+      }
+      occupied.add(column);
+      columns.set(binding.key, column);
+      additions.push({ binding, column });
+    }
+
+    if (additions.length > 0) {
+      const highestColumn = Math.max(...additions.map(({ column }) => column));
+      const requests: object[] = [];
+      if (highestColumn >= columnCount) {
+        requests.push({ appendDimension: { sheetId: receiptSheetId, dimension: "COLUMNS", length: highestColumn - columnCount + 1 } });
+      }
+      for (const { binding, column } of additions) {
+        requests.push({
+          createDeveloperMetadata: {
+            developerMetadata: {
+              metadataKey: COLUMN_METADATA_KEY,
+              metadataValue: binding.key,
+              location: {
+                dimensionRange: {
+                  sheetId: receiptSheetId,
+                  dimension: "COLUMNS",
+                  startIndex: column,
+                  endIndex: column + 1,
+                },
+              },
+              visibility: "DOCUMENT",
+            },
+          },
+        });
+      }
+      await this.sheets.spreadsheets.batchUpdate({ spreadsheetId: sheetId, requestBody: { requests } });
+    }
+    return columns;
+  }
+
+  private async synchronizeSchemaAndGetColumns(temple: Temple): Promise<ColumnMap> {
+    const columns = await this.ensureColumnBindings(temple.sheetId, temple.schema.fields);
+    const data = this.bindings(temple.schema.fields).map((binding) => ({
+      range: `'${this.config.tabs.receipts}'!${columnName(columns.get(binding.key)!)}1`,
+      values: [[binding.header]],
+    }));
+    const amountColumn = columnName(columns.get("field:amount")!);
+    const modeColumn = columnName(columns.get("field:paymentMode")!);
+    const loggedAtColumn = columnName(columns.get(LOGGED_AT_KEY)!);
+    const receipts = this.config.tabs.receipts;
+    data.push({ range: `'${this.config.tabs.dashboard}'!A1:C4`, values: [
+      ["Metric", "Today (INR)", "All Time (INR)"],
+      ["Cash", `=SUMIFS('${receipts}'!${amountColumn}:${amountColumn},'${receipts}'!${modeColumn}:${modeColumn},"Cash",'${receipts}'!${loggedAtColumn}:${loggedAtColumn},">="&TODAY(),'${receipts}'!${loggedAtColumn}:${loggedAtColumn},"<"&TODAY()+1)`, `=SUMIF('${receipts}'!${modeColumn}:${modeColumn},"Cash",'${receipts}'!${amountColumn}:${amountColumn})`],
+      ["UPI", `=SUMIFS('${receipts}'!${amountColumn}:${amountColumn},'${receipts}'!${modeColumn}:${modeColumn},"UPI",'${receipts}'!${loggedAtColumn}:${loggedAtColumn},">="&TODAY(),'${receipts}'!${loggedAtColumn}:${loggedAtColumn},"<"&TODAY()+1)`, `=SUMIF('${receipts}'!${modeColumn}:${modeColumn},"UPI",'${receipts}'!${amountColumn}:${amountColumn})`],
+      ["Grand Total", "=SUM(B2:B3)", "=SUM(C2:C3)"],
+    ] });
     await this.sheets.spreadsheets.values.batchUpdate({
       spreadsheetId: temple.sheetId,
-      requestBody: {
-        valueInputOption: "RAW",
-        data: [
-          { range: `'${this.config.tabs.receipts}'!A1:${columnName(headers.length - 1)}1`, values: [headers] },
-          { range: `'${this.config.tabs.dashboard}'!B1`, values: [["Today (INR)"]] },
-        ],
-      },
+      requestBody: { valueInputOption: "RAW", data },
     });
+    return columns;
+  }
+
+  async synchronizeSchema(temple: Temple): Promise<void> {
+    await this.synchronizeSchemaAndGetColumns(temple);
   }
 
   async appendReceiptIfAbsent(temple: Temple, receipt: Receipt): Promise<void> {
     // A receipt may contain fields added after the spreadsheet was created.
     // Re-applying the current schema is idempotent and guarantees those stable
     // columns exist before the row is appended.
-    await this.synchronizeSchema(temple);
+    const columns = await this.synchronizeSchemaAndGetColumns(temple);
+    const codeColumn = columns.get(CODE_KEY)!;
     const codes = await this.sheets.spreadsheets.values.get({
       spreadsheetId: temple.sheetId,
-      range: `'${this.config.tabs.receipts}'!A:A`,
+      range: `'${this.config.tabs.receipts}'!${columnName(codeColumn)}:${columnName(codeColumn)}`,
     });
     if ((codes.data.values ?? []).some((row) => row[0] === receipt.code)) return;
-    const width = Math.max(3, this.config.metadataColumns.addedBy + 1, ...receipt.schema.fields.map((field) => field.sheetColumn + 1));
+    const width = Math.max(...columns.values()) + 1;
     const row = Array.from<string | number>({ length: width }).fill("");
-    row[0] = receipt.code;
-    row[1] = receipt.createdAt.getTime() / 86_400_000 + 25_569 + 5.5 / 24;
-    row[2] = "N";
-    row[this.config.metadataColumns.addedBy] = receipt.createdByName ?? "";
-    for (const field of receipt.schema.fields) row[field.sheetColumn] = receipt.data.values[field.key] ?? "";
+    row[codeColumn] = receipt.code;
+    row[columns.get(LOGGED_AT_KEY)!] = receipt.createdAt.getTime() / 86_400_000 + 25_569 + 5.5 / 24;
+    row[columns.get(DELIVERED_KEY)!] = "N";
+    row[columns.get(ADDED_BY_KEY)!] = receipt.createdByName ?? "";
+    for (const field of receipt.schema.fields) {
+      const column = columns.get(`field:${field.key}`);
+      if (column !== undefined) row[column] = receipt.data.values[field.key] ?? "";
+    }
     await this.sheets.spreadsheets.values.append({
       spreadsheetId: temple.sheetId,
       range: `'${this.config.tabs.receipts}'!A:ZZ`,
@@ -161,17 +295,34 @@ export class GoogleLedger implements Ledger {
   }
 
   async markDelivered(temple: Temple, receiptCode: string): Promise<void> {
+    const columns = await this.ensureColumnBindings(temple.sheetId, temple.schema.fields);
+    const codeColumn = columns.get(CODE_KEY)!;
+    const deliveredColumn = columns.get(DELIVERED_KEY)!;
     const response = await this.sheets.spreadsheets.values.get({
       spreadsheetId: temple.sheetId,
-      range: `'${this.config.tabs.receipts}'!A:A`,
+      range: `'${this.config.tabs.receipts}'!${columnName(codeColumn)}:${columnName(codeColumn)}`,
     });
     const rowIndex = (response.data.values ?? []).findIndex((row) => row[0] === receiptCode);
     if (rowIndex < 0) return;
     await this.sheets.spreadsheets.values.update({
       spreadsheetId: temple.sheetId,
-      range: `'${this.config.tabs.receipts}'!C${rowIndex + 1}`,
+      range: `'${this.config.tabs.receipts}'!${columnName(deliveredColumn)}${rowIndex + 1}`,
       valueInputOption: "RAW",
       requestBody: { values: [["Y"]] },
     });
+  }
+
+  async snapshot(temple: Temple): Promise<LedgerSnapshot> {
+    await this.synchronizeSchemaAndGetColumns(temple);
+    const response = await this.sheets.spreadsheets.values.get({
+      spreadsheetId: temple.sheetId,
+      range: `'${this.config.tabs.receipts}'!A:ZZ`,
+      valueRenderOption: "FORMATTED_VALUE",
+      dateTimeRenderOption: "FORMATTED_STRING",
+    });
+    const rows = (response.data.values ?? []).map((row) => row.map((value) =>
+      typeof value === "number" || typeof value === "string" ? value : String(value ?? ""),
+    ));
+    return { rows };
   }
 }

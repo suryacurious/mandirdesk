@@ -1,5 +1,5 @@
 import type {
-  DashboardTotals, Receipt, ReceiptData, ReceiptDraft, ReceiptFieldDefinition,
+  DashboardTotals, LedgerSnapshot, Receipt, ReceiptData, ReceiptDraft, ReceiptFieldDefinition,
   ReceiptFieldValue, ReceiptView, RegistrationReservation, Temple,
 } from "../types/receipt.js";
 
@@ -52,7 +52,10 @@ export interface Ledger {
   appendReceiptIfAbsent(temple: Temple, receipt: Receipt): Promise<void>;
   markDelivered(temple: Temple, receiptCode: string): Promise<void>;
   synchronizeSchema(temple: Temple): Promise<void>;
+  snapshot(temple: Temple): Promise<LedgerSnapshot>;
 }
+
+export interface LedgerAnswerer { answer(question: string, snapshot: LedgerSnapshot): Promise<string> }
 
 export interface ReceiptReader {
   read(image: Buffer, mimeType: string, fields: ReceiptFieldDefinition[]): Promise<Partial<Record<string, ReceiptFieldValue>>>;

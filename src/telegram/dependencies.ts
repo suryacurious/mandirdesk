@@ -1,6 +1,6 @@
 import type { AppConfig } from "../types/config.js";
 import type { ConversationStateRepository, DraftRepository, GroupMigration, QrGenerator, ReceiptReader, ReceiptRepository, TempleRepository } from "../services/contracts.js";
-import type { DeliveryService, ReceiptService, SchemaService, StatusService, TempleService } from "../services/mandirdesk.js";
+import type { DeliveryService, QueryService, ReceiptService, SchemaService, StatusService, TempleService } from "../services/mandirdesk.js";
 import type { CommandMenu } from "./menus.js";
 
 export interface BotDependencies {
@@ -17,5 +17,6 @@ export interface BotDependencies {
   receiptService: ReceiptService;
   deliveryService: DeliveryService;
   statusService: StatusService;
+  queryService: QueryService;
   schemaService: SchemaService;
 }

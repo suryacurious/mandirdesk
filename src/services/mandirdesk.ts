@@ -2,7 +2,7 @@ import type { AppConfig } from "../types/config.js";
 import type { DashboardTotals, Receipt, ReceiptData, ReceiptDraft, ReceiptFieldDefinition, ReceiptFieldValue, StatusReport, Temple } from "../types/receipt.js";
 import { activeFields, assertSchema, cloneSchema, missingRequiredFields, PAYMENT_MODE_KEY } from "../types/receipt-fields.js";
 import type {
-  DraftRepository, Identifier, Ledger, ReceiptRepository, ReceiptViewRepository,
+  DraftRepository, Identifier, Ledger, LedgerAnswerer, ReceiptRepository, ReceiptViewRepository,
   RegistrationRepository, TempleRepository,
 } from "./contracts.js";
 import type { Clock } from "./clock.js";
@@ -167,6 +167,14 @@ export class ReceiptService {
     return draft;
   }
 
+  async trackInteractiveMessage(id: string, messageId: number): Promise<void> {
+    const draft = await this.drafts.find(id);
+    if (!draft || draft.status !== "pending") return;
+    draft.interactiveMessageIds = [...new Set([...(draft.interactiveMessageIds ?? []), messageId])];
+    draft.updatedAt = this.clock.now();
+    await this.drafts.update(draft);
+  }
+
   async confirm(id: string, temple: Temple): Promise<Receipt> {
     const draft = await this.drafts.claim(id);
     if (!draft) throw new Error("Draft is no longer available");
@@ -242,7 +250,18 @@ export class StatusService {
       totalUpi: total.totalUpi + day.totals.totalUpi,
       grandTotal: total.grandTotal + day.totals.grandTotal,
     }), { totalCash: 0, totalUpi: 0, grandTotal: 0 });
-    return { selected, days, periodTotal };
+    const allTimeTotal = await this.receipts.totals(templeId, new Date(0), new Date("9999-12-31T23:59:59.999Z"));
+    return { selected, days, periodTotal, allTimeTotal };
+  }
+}
+
+export class QueryService {
+  constructor(private readonly ledger: Ledger, private readonly answerer: LedgerAnswerer) {}
+
+  async answer(temple: Temple, question: string): Promise<string> {
+    const cleaned = question.trim();
+    if (!cleaned) throw new Error("A question is required");
+    return this.answerer.answer(cleaned, await this.ledger.snapshot(temple));
   }
 }
 

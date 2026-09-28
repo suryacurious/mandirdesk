@@ -28,8 +28,9 @@ const variables: VercelVariable[] = [
   { group: "gemini", name: "GEMINI_API_KEY", value: config.gemini.apiKey, secret: true },
   { group: "gemini", name: "GEMINI_MODEL", value: config.gemini.model, secret: false },
   { group: "openrouter", name: "OPENROUTER_API_KEY", value: config.openRouter.apiKey, secret: true },
-  { group: "openrouter", name: "OCR_MODEL", value: config.openRouter.model, secret: false },
-  { group: "openrouter", name: "OCR_NUMERIC_MODEL", value: config.openRouter.numericModel, secret: false },
+  { group: "openrouter", name: "OPENROUTER_RECEIPT_MODEL", value: config.openRouter.receiptModel, secret: false },
+  { group: "openrouter", name: "OPENROUTER_NUMERIC_RECEIPT_MODEL", value: config.openRouter.numericReceiptModel, secret: false },
+  { group: "openrouter", name: "OPENROUTER_LEDGER_QUERY_MODEL", value: config.openRouter.ledgerQueryModel, secret: false },
   { group: "openrouter", name: "OPENROUTER_REFERER", value: config.openRouter.referer, secret: false },
 ];
 

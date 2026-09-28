@@ -1,6 +1,6 @@
 import type { AppConfig } from "../types/config.js";
 import type { BotDependencies } from "../telegram/dependencies.js";
-import { DeliveryService, ReceiptService, SchemaService, StatusService, TempleService } from "./mandirdesk.js";
+import { DeliveryService, QueryService, ReceiptService, SchemaService, StatusService, TempleService } from "./mandirdesk.js";
 import {
   MongoConversationStateRepository, MongoDatabase, MongoDraftRepository,
   MongoReceiptRepository, MongoReceiptViewRepository, MongoRegistrationRepository,
@@ -8,6 +8,7 @@ import {
 } from "../storage/mongo.js";
 import { GoogleLedger } from "../integrations/google-ledger.js";
 import { OpenRouterReceiptReader } from "../integrations/openrouter.js";
+import { FallbackLedgerAnswerer, GeminiLedgerAnswerer, OpenRouterLedgerAnswerer } from "../integrations/openrouter-query.js";
 import { FallbackReceiptReader, GeminiReceiptReader } from "../integrations/gemini.js";
 import { TelegramQrGenerator } from "../integrations/qr.js";
 import { SystemClock } from "./clock.js";
@@ -43,6 +44,10 @@ export function createApplication(config: AppConfig): Application {
       receiptService: new ReceiptService(drafts, receipts, ledger, ids, clock),
       deliveryService: new DeliveryService(temples, receipts, views, ledger, clock),
       statusService: new StatusService(receipts, clock),
+      queryService: new QueryService(ledger, new FallbackLedgerAnswerer(
+        new GeminiLedgerAnswerer(config.gemini, config.openRouter.queryPrompt),
+        new OpenRouterLedgerAnswerer(config.openRouter),
+      )),
       schemaService: new SchemaService(temples, ledger, [config.google.metadataColumns.addedBy]),
     },
   };

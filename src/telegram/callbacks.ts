@@ -19,6 +19,27 @@ async function replaceConversation(ctx: AppContext, name: typeof CONVERSATIONS[n
   await ctx.conversation.enter(name, ...args);
 }
 
+async function disableDraftKeyboards(ctx: AppContext, draft: { interactiveMessageIds?: number[] }): Promise<void> {
+  const chatId = ctx.chat?.id;
+  if (chatId === undefined) return;
+  await Promise.all((draft.interactiveMessageIds ?? []).map((messageId) =>
+    ctx.api.editMessageReplyMarkup(chatId, messageId, { reply_markup: { inline_keyboard: [] } }).catch(() => undefined),
+  ));
+}
+
+export const staleConversationSkip = /^(?:date_skip|skip_field:[^:]+|field_choice:[^:]+:skip)$/;
+
+async function dismissStaleConversationSkip(ctx: AppContext): Promise<void> {
+  const chatId = ctx.chat?.id;
+  const messageId = ctx.callbackQuery?.message?.message_id;
+  if (chatId !== undefined && messageId !== undefined) {
+    await ctx.api.editMessageReplyMarkup(chatId, messageId, {
+      reply_markup: { inline_keyboard: [] },
+    }).catch(() => undefined);
+  }
+  await ctx.answerCallbackQuery({ text: "This step is already complete." });
+}
+
 export function callbacks(deps: BotDependencies): Composer<AppContext> {
   const composer = new Composer<AppContext>();
 
@@ -30,6 +51,7 @@ export function callbacks(deps: BotDependencies): Composer<AppContext> {
       field.active && (draft.data.values[field.key] === undefined || (field.required && draft.data.values[field.key] === "")),
     );
     if (missing.length > 0) {
+      await disableDraftKeyboards(ctx, draft);
       await ctx.answerCallbackQuery();
       return replaceConversation(ctx, "completeDraft", draft.id);
     }
@@ -42,6 +64,7 @@ export function callbacks(deps: BotDependencies): Composer<AppContext> {
     const view = await group(ctx, deps);
     const field = draft?.schema.fields.filter((item) => item.active).sort((a, b) => a.displayOrder - b.displayOrder)[Number(ctx.match[2])];
     if (!draft || !field || !view || !(await view.canManage(draft))) return ctx.answerCallbackQuery({ text: "Not available." });
+    await disableDraftKeyboards(ctx, draft);
     await ctx.answerCallbackQuery();
     await replaceConversation(ctx, "editField", draft.id, field.key);
   });
@@ -61,6 +84,7 @@ export function callbacks(deps: BotDependencies): Composer<AppContext> {
     const view = await group(ctx, deps);
     if (!draft || !view || !(await view.canManage(draft))) return ctx.answerCallbackQuery({ text: "Not available." });
     await deps.receiptService.discard(draft.id);
+    await disableDraftKeyboards(ctx, draft);
     await ctx.editMessageText("🗑 Receipt discarded.");
     await ctx.answerCallbackQuery();
   });
@@ -74,6 +98,7 @@ export function callbacks(deps: BotDependencies): Composer<AppContext> {
     await ctx.answerCallbackQuery({ text: "Saving…" });
     try {
       const receipt = await deps.receiptService.confirm(draft.id, temple);
+      await disableDraftKeyboards(ctx, draft);
       await ctx.editMessageText(`✅ Saved receipt ${receipt.code}.`);
       try {
         const payload = receiptPayload(temple.id, receipt.code);
@@ -120,6 +145,10 @@ export function callbacks(deps: BotDependencies): Composer<AppContext> {
       await ctx.answerCallbackQuery({ text: "That date is not available." });
     }
   });
+
+  // Active conversations consume their current Skip callback before this
+  // middleware runs. Any matching callback that reaches here is stale.
+  composer.callbackQuery(staleConversationSkip, dismissStaleConversationSkip);
 
   composer.callbackQuery("settings_add", async (ctx) => {
     const view = await group(ctx, deps);
