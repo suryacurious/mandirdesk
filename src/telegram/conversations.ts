@@ -176,7 +176,9 @@ async function askField(conversation: Handle, ctx: Context, field: ReceiptFieldD
     }, { otherwise: () => conversation.skip({ next: true }) });
     if (answer.callbackQuery?.data) {
       await answer.answerCallbackQuery();
-      if (skipMessageId) await answer.api.editMessageText(ctx.chat?.id ?? 0, skipMessageId, `${field.label}: skipped`).catch(() => undefined);
+      if (skipMessageId) {
+        await answer.api.editMessageText(ctx.chat?.id ?? 0, skipMessageId, `Skip ${field.label}? - Skipped`).catch(() => undefined);
+      }
       return "";
     }
     const value = normalizeFieldValue(field, answer.msg?.text ?? "");

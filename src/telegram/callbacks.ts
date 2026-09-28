@@ -31,13 +31,22 @@ export const staleConversationSkip = /^(?:date_skip|skip_field:[^:]+|field_choic
 
 async function dismissStaleConversationSkip(ctx: AppContext): Promise<void> {
   const chatId = ctx.chat?.id;
-  const messageId = ctx.callbackQuery?.message?.message_id;
+  const message = ctx.callbackQuery?.message;
+  const messageId = message?.message_id;
   if (chatId !== undefined && messageId !== undefined) {
-    await ctx.api.editMessageReplyMarkup(chatId, messageId, {
-      reply_markup: { inline_keyboard: [] },
-    }).catch(() => undefined);
+    const text = message && "text" in message ? message.text : undefined;
+    if (text) {
+      const updated = text.endsWith(" - Skipped") ? text : `${text} - Skipped`;
+      await ctx.api.editMessageText(chatId, messageId, updated, {
+        reply_markup: { inline_keyboard: [] },
+      }).catch(() => undefined);
+    } else {
+      await ctx.api.editMessageReplyMarkup(chatId, messageId, {
+        reply_markup: { inline_keyboard: [] },
+      }).catch(() => undefined);
+    }
   }
-  await ctx.answerCallbackQuery({ text: "This step is already complete." });
+  await ctx.answerCallbackQuery({ text: "Skipped" });
 }
 
 export function callbacks(deps: BotDependencies): Composer<AppContext> {
