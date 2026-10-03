@@ -169,6 +169,8 @@ test("settings expose a dedicated question-order editor", () => {
   assert.ok(reorderSettingsText(temple).indexOf("Notes") < reorderSettingsText(temple).indexOf("Name"));
   const fieldButtons = fieldSettingsKeyboard(temple.schema.fields[0]!, true).inline_keyboard.flat();
   assert.equal(fieldButtons.some((button) => "callback_data" in button && /settings_action:(up|down):/.test(button.callback_data)), false);
+  assert.ok(fieldButtons.some((button) => "text" in button && button.text === "Require answer — no skip"));
+  assert.ok(fieldButtons.some((button) => "text" in button && button.text === "⏸ Disable field — stop asking"));
   assert.ok(fieldButtons.some((button) => "text" in button && button.text === "← Back to fields menu"));
 });
 

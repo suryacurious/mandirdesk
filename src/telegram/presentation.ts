@@ -122,8 +122,14 @@ export function fieldSettingsKeyboard(field: ReceiptFieldDefinition, canDelete =
   const keyboard = new InlineKeyboard()
     .text("Rename", `settings_action:rename:${field.key}`)
     .text("OCR hint", `settings_action:hint:${field.key}`).row()
-    .text(field.required ? "Make optional" : "Make required", `settings_action:required:${field.key}`)
-    .text(field.active ? "Deactivate" : "Activate", `settings_action:active:${field.key}`);
+    .text(
+      field.required ? "Allow skip — make optional" : "Require answer — no skip",
+      `settings_action:required:${field.key}`,
+    ).row()
+    .text(
+      field.active ? "⏸ Disable field — stop asking" : "▶️ Enable field — ask again",
+      `settings_action:active:${field.key}`,
+    );
   if (field.type === "choice") keyboard.row().text("Edit options", `settings_action:choices:${field.key}`);
   if (canDelete) keyboard.row().text("🗑 Delete field", `settings_action:delete:${field.key}`);
   return keyboard.row().text("← Back to fields menu", "settings_back");
