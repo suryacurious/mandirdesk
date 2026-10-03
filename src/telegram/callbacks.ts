@@ -217,7 +217,10 @@ export function callbacks(deps: BotDependencies): Composer<AppContext> {
     const action = ctx.match[1] as "rename" | "hint" | "choices" | "type" | "required" | "active" | "delete";
     const key = ctx.match[2] ?? "";
     await ctx.answerCallbackQuery();
-    if (action === "rename" || action === "hint" || action === "choices" || action === "type") return replaceConversation(ctx, "editSchemaField", action, key);
+    if (action === "rename" || action === "hint" || action === "choices" || action === "type") {
+      await ctx.deleteMessage().catch(() => undefined);
+      return replaceConversation(ctx, "editSchemaField", action, key);
+    }
     if (action === "delete") {
       const field = deps.groupFields.all(temple).find((candidate) => candidate.key === key);
       if (!field || !deps.groupFields.isCustomField(key)) return ctx.reply("Only custom fields can be deleted.");
