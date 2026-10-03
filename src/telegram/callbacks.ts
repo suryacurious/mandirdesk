@@ -5,7 +5,7 @@ import { BotContext, CONVERSATIONS, GroupContext } from "./context.js";
 import {
   draftKeyboard, fieldPickerKeyboard, fieldSettingsKeyboard, formatDraft,
   escapeHtml, settingsKeyboard, settingsText,
-  formatStatus, statusKeyboard,
+  formatStatus, reorderSettingsKeyboard, reorderSettingsText, statusKeyboard,
 } from "./presentation.js";
 import { receiptPayload } from "../integrations/qr.js";
 import { SchemaInputError } from "../services/mandirdesk.js";
@@ -167,6 +167,36 @@ export function callbacks(deps: BotDependencies): Composer<AppContext> {
     await replaceConversation(ctx, "addSchemaField");
   });
 
+  composer.callbackQuery("settings_reorder", async (ctx) => {
+    const view = await group(ctx, deps);
+    const temple = await view?.temple();
+    if (!view || !temple || !(await view.isGroupAdmin())) return ctx.answerCallbackQuery({ text: "Admins only." });
+    const configured = deps.groupFields.withResolvedSchema(temple);
+    await ctx.editMessageText(reorderSettingsText(configured), {
+      parse_mode: "HTML", reply_markup: reorderSettingsKeyboard(configured),
+    });
+    await ctx.answerCallbackQuery();
+  });
+
+  composer.callbackQuery("settings_order_noop", (ctx) => ctx.answerCallbackQuery());
+
+  composer.callbackQuery(/^settings_move:(up|down):(.+)$/, async (ctx) => {
+    const view = await group(ctx, deps);
+    const temple = await view?.temple();
+    if (!view || !temple || !(await view.isGroupAdmin())) return ctx.answerCallbackQuery({ text: "Admins only." });
+    await ctx.answerCallbackQuery({ text: "Updating order…" });
+    try {
+      await deps.schemaService.move(temple, ctx.match[2] ?? "", ctx.match[1] === "up" ? -1 : 1);
+      const configured = deps.groupFields.withResolvedSchema(temple);
+      await ctx.editMessageText(reorderSettingsText(configured), {
+        parse_mode: "HTML", reply_markup: reorderSettingsKeyboard(configured),
+      });
+    } catch (error) {
+      console.error("Schema field reorder failed", error instanceof Error ? error.message : "unknown error");
+      await ctx.reply("Could not change the question order. Please try again.");
+    }
+  });
+
   composer.callbackQuery(/^settings_field:(\d+)$/, async (ctx) => {
     const view = await group(ctx, deps);
     const temple = await view?.temple();
@@ -180,11 +210,11 @@ export function callbacks(deps: BotDependencies): Composer<AppContext> {
     await ctx.answerCallbackQuery();
   });
 
-  composer.callbackQuery(/^settings_action:(rename|hint|choices|required|active|up|down|delete):(.+)$/, async (ctx) => {
+  composer.callbackQuery(/^settings_action:(rename|hint|choices|required|active|delete):(.+)$/, async (ctx) => {
     const view = await group(ctx, deps);
     const temple = await view?.temple();
     if (!view || !temple || !(await view.isGroupAdmin())) return ctx.answerCallbackQuery({ text: "Admins only." });
-    const action = ctx.match[1] as "rename" | "hint" | "choices" | "required" | "active" | "up" | "down" | "delete";
+    const action = ctx.match[1] as "rename" | "hint" | "choices" | "required" | "active" | "delete";
     const key = ctx.match[2] ?? "";
     await ctx.answerCallbackQuery();
     if (action === "rename" || action === "hint" || action === "choices") return replaceConversation(ctx, "editSchemaField", action, key);
@@ -202,8 +232,6 @@ export function callbacks(deps: BotDependencies): Composer<AppContext> {
     try {
       if (action === "required") await deps.schemaService.toggleRequired(temple, key);
       if (action === "active") await deps.schemaService.toggleActive(temple, key);
-      if (action === "up") await deps.schemaService.move(temple, key, -1);
-      if (action === "down") await deps.schemaService.move(temple, key, 1);
       const configured = deps.groupFields.withResolvedSchema(temple);
       await ctx.editMessageText(settingsText(configured), { parse_mode: "HTML", reply_markup: settingsKeyboard(configured) });
     } catch (error) {

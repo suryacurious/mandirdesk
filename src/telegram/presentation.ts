@@ -89,11 +89,33 @@ export function settingsText(temple: Temple): string {
 }
 
 export function settingsKeyboard(temple: Temple): InlineKeyboard {
-  const keyboard = new InlineKeyboard().text("➕ Add field", "settings_add").row();
+  const keyboard = new InlineKeyboard()
+    .text("➕ Add field", "settings_add")
+    .text("↕️ Change question order", "settings_reorder").row();
   [...temple.schema.fields].sort((a, b) => a.displayOrder - b.displayOrder).forEach((field, index) => {
     keyboard.text(`⚙️ ${index + 1}. ${field.label}`, `settings_field:${index}`).row();
   });
   return keyboard;
+}
+
+export function reorderSettingsText(temple: Temple): string {
+  const fields = [...temple.schema.fields].sort((a, b) => a.displayOrder - b.displayOrder)
+    .map((field, index) => `${index + 1}. ${field.active ? "✅" : "⏸"} ${escapeHtml(field.label)}`);
+  return `<b>Question order</b>\n\nGuided entry and OCR use this order. Inactive fields stay here but are not asked.\n\n${fields.join("\n")}`;
+}
+
+export function reorderSettingsKeyboard(temple: Temple): InlineKeyboard {
+  const keyboard = new InlineKeyboard();
+  const fields = [...temple.schema.fields].sort((a, b) => a.displayOrder - b.displayOrder);
+  fields.forEach((field, index) => {
+    const label = field.label.length > 24 ? `${field.label.slice(0, 23)}…` : field.label;
+    keyboard
+      .text(index === 0 ? "·" : "⬆️", index === 0 ? "settings_order_noop" : `settings_move:up:${field.key}`)
+      .text(`${index + 1}. ${label}`, "settings_order_noop")
+      .text(index === fields.length - 1 ? "·" : "⬇️", index === fields.length - 1 ? "settings_order_noop" : `settings_move:down:${field.key}`)
+      .row();
+  });
+  return keyboard.text("← Back to settings", "settings_back");
 }
 
 export function fieldSettingsKeyboard(field: ReceiptFieldDefinition, canDelete = false): InlineKeyboard {
@@ -101,10 +123,8 @@ export function fieldSettingsKeyboard(field: ReceiptFieldDefinition, canDelete =
     .text("Rename", `settings_action:rename:${field.key}`)
     .text("OCR hint", `settings_action:hint:${field.key}`).row()
     .text(field.required ? "Make optional" : "Make required", `settings_action:required:${field.key}`)
-    .text(field.active ? "Deactivate" : "Activate", `settings_action:active:${field.key}`).row()
-    .text("⬆️", `settings_action:up:${field.key}`)
-    .text("⬇️", `settings_action:down:${field.key}`);
+    .text(field.active ? "Deactivate" : "Activate", `settings_action:active:${field.key}`);
   if (field.type === "choice") keyboard.row().text("Edit options", `settings_action:choices:${field.key}`);
   if (canDelete) keyboard.row().text("🗑 Delete field", `settings_action:delete:${field.key}`);
-  return keyboard.row().text("Back", "settings_back");
+  return keyboard.row().text("← Back to fields menu", "settings_back");
 }

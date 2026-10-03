@@ -9,7 +9,8 @@ import { staleConversationSkip } from "../src/telegram/callbacks.js";
 import { isReplacingFlowCommand } from "../src/telegram/index.js";
 import { datePickerKeyboard, isSingleEmail } from "../src/telegram/conversations.js";
 import { administratorInviteUrl, isAdministratorStatus, requireBotAdministrator } from "../src/telegram/group-access.js";
-import { formatStatus, statusKeyboard } from "../src/telegram/presentation.js";
+import { fieldSettingsKeyboard, formatStatus, reorderSettingsKeyboard, reorderSettingsText, settingsKeyboard, statusKeyboard } from "../src/telegram/presentation.js";
+import type { Temple } from "../src/types/receipt.js";
 
 const dependencies = {} as BotDependencies;
 
@@ -148,6 +149,27 @@ test("status presentation uses INR, a seven-day graph, and daily buttons", () =>
   const callbacks = statusKeyboard(days).inline_keyboard.flat()
     .map((button) => "callback_data" in button ? button.callback_data : undefined);
   assert.deepEqual(callbacks, days.map((day) => `status_day:${day.date}`));
+});
+
+test("settings expose a dedicated question-order editor", () => {
+  const temple = {
+    id: "temple", groupChatId: "group", name: "Temple", sheetId: "sheet", ownerEmail: "owner@example.com",
+    schema: { version: 1, fields: [
+      { key: "name", label: "Name", type: "text", required: false, active: true, ocrHint: "name", displayOrder: 1, sheetColumn: 4 },
+      { key: "notes", label: "Notes", type: "text", required: false, active: false, ocrHint: "notes", displayOrder: 0, sheetColumn: 3 },
+    ] },
+    createdAt: new Date(),
+  } satisfies Temple;
+  const settings = settingsKeyboard(temple).inline_keyboard.flat();
+  assert.ok(settings.some((button) => "callback_data" in button && button.callback_data === "settings_reorder"));
+  const reorder = reorderSettingsKeyboard(temple).inline_keyboard.flat();
+  assert.ok(reorder.some((button) => "callback_data" in button && button.callback_data === "settings_move:down:notes"));
+  assert.ok(reorder.some((button) => "callback_data" in button && button.callback_data === "settings_move:up:name"));
+  assert.match(reorderSettingsText(temple), /Inactive fields stay here but are not asked/);
+  assert.ok(reorderSettingsText(temple).indexOf("Notes") < reorderSettingsText(temple).indexOf("Name"));
+  const fieldButtons = fieldSettingsKeyboard(temple.schema.fields[0]!, true).inline_keyboard.flat();
+  assert.equal(fieldButtons.some((button) => "callback_data" in button && /settings_action:(up|down):/.test(button.callback_data)), false);
+  assert.ok(fieldButtons.some((button) => "text" in button && button.text === "← Back to fields menu"));
 });
 
 test("draft callbacks allow the sender or a current Telegram admin", async () => {
