@@ -6,6 +6,7 @@ import { FallbackReceiptReader, GeminiReceiptReader, ReceiptReaderUnavailableErr
 import type { Ledger, Identifier, ReceiptReader } from "../src/services/contracts.js";
 import { FixedClock } from "../src/services/clock.js";
 import { DeliveryService, ReceiptService, SchemaService, StatusService, TempleService } from "../src/services/mandirdesk.js";
+import { GroupFieldResolver } from "../src/services/group-fields.js";
 import {
   MemoryConversationStateRepository,
   MemoryDraftRepository,
@@ -14,7 +15,7 @@ import {
   MemoryRegistrationRepository,
   MemoryTempleRepository,
 } from "../src/storage/memory.js";
-import { cloneSchema } from "../src/types/receipt-fields.js";
+import { activeFields, cloneSchema } from "../src/types/receipt-fields.js";
 import type { Receipt, ReceiptFieldDefinition, Temple } from "../src/types/receipt.js";
 
 const config = readConfig();
@@ -118,7 +119,8 @@ test("schema editor preserves immutable type and Sheet column", async () => {
   assert.equal(changed.sheetColumn, column);
   assert.equal(changed.type, type);
   await assert.rejects(service.toggleActive(source, "amount"), /must remain active/);
-  await assert.rejects(service.toggleRequired(source, "paymentMode"), /must remain required/);
+  await service.toggleRequired(source, "paymentMode");
+  assert.equal(source.schema.fields.find((field) => field.key === "paymentMode")?.required, false);
 });
 
 test("configured receipt fields drive optional prompts and stable new Sheet columns", async () => {
@@ -146,6 +148,57 @@ test("configured receipt fields drive optional prompts and stable new Sheet colu
   );
   await service.addField(source, { label: "Reference", type: "text", required: false, ocrHint: "reference" });
   assert.equal(source.schema.fields.find((field) => field.key === "reference")?.sheetColumn, 12);
+});
+
+test("group fields drive ordering, required overrides, choices, and draft snapshots", async () => {
+  const source = temple();
+  const resolver = new GroupFieldResolver(config.defaults.receiptFields);
+  const amount = source.schema.fields.find((field) => field.key === "amount")!;
+  const mode = source.schema.fields.find((field) => field.key === "paymentMode")!;
+  const gotram = source.schema.fields.find((field) => field.key === "gotram")!;
+  source.schema.fields.forEach((field) => { field.displayOrder += 2; });
+  amount.required = false;
+  gotram.active = false;
+  amount.displayOrder = 1;
+  mode.choices = ["Cash", "UPI", "Cheque"];
+  mode.displayOrder = 0;
+
+  assert.deepEqual(resolver.active(source).slice(0, 2).map((field) => field.key), ["paymentMode", "amount"]);
+  assert.equal(resolver.active(source).find((field) => field.key === "amount")?.required, false);
+  assert.deepEqual(resolver.active(source).find((field) => field.key === "paymentMode")?.choices, ["Cash", "UPI", "Cheque"]);
+  assert.equal(resolver.active(source).some((field) => field.key === "gotram"), false);
+  assert.equal(resolver.all(source).find((field) => field.key === "gotram")?.active, false);
+
+  const drafts = new MemoryDraftRepository();
+  const service = new ReceiptService(drafts, new MemoryReceiptRepository(), new FakeLedger(), new SequenceIdentifier(), clock(), resolver);
+  const draft = await service.startDraft(source, "42", "Test User");
+  assert.deepEqual(activeFields(draft.schema).slice(0, 2).map((field) => field.key), ["paymentMode", "amount"]);
+});
+
+test("custom fields and choice options are unique and deletion preserves a Sheet-column tombstone", async () => {
+  const temples = new MemoryTempleRepository();
+  const source = temple();
+  await temples.create(source);
+  const resolver = new GroupFieldResolver(config.defaults.receiptFields);
+  const service = new SchemaService(temples, new FakeLedger(), [config.google.metadataColumns.addedBy], resolver);
+
+  await service.addField(source, {
+    label: "Reference", type: "choice", required: false, ocrHint: "reference", choices: ["Online", "Offline"],
+  });
+  await assert.rejects(service.addField(source, {
+    label: " reference ", type: "text", required: false, ocrHint: "duplicate",
+  }), /already exists/);
+  await assert.rejects(service.changeChoices(source, "reference", ["Online", "online"]), /must be unique/);
+  await service.changeChoices(source, "reference", ["Cash", "Cheque"]);
+  assert.deepEqual(resolver.all(source).find((field) => field.key === "reference")?.choices, ["Cash", "Cheque"]);
+
+  const retiredColumn = source.schema.fields.find((field) => field.key === "reference")!.sheetColumn;
+  await service.deleteCustomField(source, "reference");
+  assert.equal(resolver.all(source).some((field) => field.key === "reference"), false);
+  assert.equal(source.schema.fields.find((field) => field.key === "reference")?.deleted, true);
+  await service.addField(source, { label: "Collector", type: "text", required: false, ocrHint: "collector" });
+  assert.ok(source.schema.fields.find((field) => field.key === "collector")!.sheetColumn > retiredColumn);
+  await assert.rejects(service.deleteCustomField(source, "amount"), /Project fields cannot be deleted/);
 });
 
 test("every QR view is recorded and delivery is marked once", async () => {

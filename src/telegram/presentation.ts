@@ -31,7 +31,7 @@ export function draftKeyboard(draft: ReceiptDraft): InlineKeyboard {
   const hasUnanswered = activeFields(draft.schema).some((field) => draft.data.values[field.key] === undefined);
   const keyboard = new InlineKeyboard()
     .text(hasUnanswered ? "🧩 Complete missing" : "✏️ Edit field", `draft_edit:${draft.id}`)
-    .text("💵 Cash ↔ UPI", `draft_mode:${draft.id}`).row();
+    .text("💳 Change payment", `draft_mode:${draft.id}`).row();
   if (complete) keyboard.text("✅ Confirm", `draft_confirm:${draft.id}`);
   else keyboard.text("🧩 Complete required", `draft_edit:${draft.id}`);
   return keyboard.text("🗑 Discard", `draft_discard:${draft.id}`);
@@ -84,25 +84,27 @@ export function statusKeyboard(days: DailyTotals[]): InlineKeyboard {
 
 export function settingsText(temple: Temple): string {
   const fields = [...temple.schema.fields].sort((a, b) => a.displayOrder - b.displayOrder)
-    .map((field) => `${field.active ? "✅" : "⏸"} ${escapeHtml(field.label)} · ${field.type} · ${field.required ? "required" : "optional"}`);
+    .map((field, index) => `${index + 1}. ${field.active ? "✅" : "⏸"} ${escapeHtml(field.label)} · ${field.type} · ${field.required ? "required" : "optional"}`);
   return `<b>${escapeHtml(temple.name)} settings</b>\n\nSheet: <code>${escapeHtml(temple.sheetId)}</code>\nSchema v${temple.schema.version}\n\n${fields.join("\n")}`;
 }
 
 export function settingsKeyboard(temple: Temple): InlineKeyboard {
   const keyboard = new InlineKeyboard().text("➕ Add field", "settings_add").row();
   [...temple.schema.fields].sort((a, b) => a.displayOrder - b.displayOrder).forEach((field, index) => {
-    keyboard.text(`⚙️ ${field.label}`, `settings_field:${index}`).row();
+    keyboard.text(`⚙️ ${index + 1}. ${field.label}`, `settings_field:${index}`).row();
   });
   return keyboard;
 }
 
-export function fieldSettingsKeyboard(field: ReceiptFieldDefinition): InlineKeyboard {
-  return new InlineKeyboard()
+export function fieldSettingsKeyboard(field: ReceiptFieldDefinition, canDelete = false): InlineKeyboard {
+  const keyboard = new InlineKeyboard()
     .text("Rename", `settings_action:rename:${field.key}`)
     .text("OCR hint", `settings_action:hint:${field.key}`).row()
     .text(field.required ? "Make optional" : "Make required", `settings_action:required:${field.key}`)
     .text(field.active ? "Deactivate" : "Activate", `settings_action:active:${field.key}`).row()
     .text("⬆️", `settings_action:up:${field.key}`)
-    .text("⬇️", `settings_action:down:${field.key}`)
-    .text("Back", "settings_back");
+    .text("⬇️", `settings_action:down:${field.key}`);
+  if (field.type === "choice") keyboard.row().text("Edit options", `settings_action:choices:${field.key}`);
+  if (canDelete) keyboard.row().text("🗑 Delete field", `settings_action:delete:${field.key}`);
+  return keyboard.row().text("Back", "settings_back");
 }

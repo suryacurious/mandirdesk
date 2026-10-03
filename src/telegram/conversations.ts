@@ -250,7 +250,7 @@ function detailsConversation(deps: BotDependencies) {
     const groupChatId = String(ctx.chat?.id ?? "");
     const temple = await conversation.external(() => deps.temples.findByGroupChatId(groupChatId));
     if (!temple) return;
-    const values = await collectMissingFields(conversation, ctx, activeFields(temple.schema), {}, deps.config.app.timezone);
+    const values = await collectMissingFields(conversation, ctx, deps.groupFields.active(temple), {}, deps.config.app.timezone);
     const draft = await conversation.external(async () => {
       const freshTemple = await deps.temples.findByGroupChatId(groupChatId);
       if (!freshTemple) throw new Error("Temple not found");
@@ -278,9 +278,9 @@ function photoConversation(deps: BotDependencies) {
       const response = await fetch(`https://api.telegram.org/file/bot${deps.config.telegram.botToken}/${file.file_path}`);
       if (!response.ok) return {};
       const image = Buffer.from(await response.arrayBuffer());
-      return deps.receiptReader.read(image, "image/jpeg", activeFields(temple.schema));
+      return deps.receiptReader.read(image, "image/jpeg", deps.groupFields.active(temple));
     });
-    const missing = activeFields(temple.schema).filter((field) => values[field.key] === undefined || values[field.key] === "");
+    const missing = deps.groupFields.active(temple).filter((field) => values[field.key] === undefined || values[field.key] === "");
     if (missing.length > 0) {
       await photoCtx.reply(`I couldn't read ${missing.map((field) => field.label).join(", ")}. I'll guide you through them now.`);
     }
@@ -349,26 +349,36 @@ function addSchemaFieldConversation(deps: BotDependencies) {
     const type = (await askText(conversation, ctx, "Field type: text, date, money, or choice", (value) => ["text", "date", "money", "choice"].includes(value.toLowerCase()))).toLowerCase() as ReceiptFieldType;
     const hint = await askText(conversation, ctx, "Describe what OCR should look for:");
     const requiredText = await askText(conversation, ctx, "Required? Reply yes or no.", (value) => /^(yes|no)$/i.test(value));
-    const choices = type === "choice" ? (await askText(conversation, ctx, "Comma-separated choices:")).split(",").map((value) => value.trim()).filter(Boolean) : undefined;
-    await conversation.external(async () => {
-      const temple = await deps.temples.findByGroupChatId(String(ctx.chat?.id ?? ""));
-      if (!temple) throw new Error("Temple not found");
-      await deps.schemaService.addField(temple, { label, type, ocrHint: hint, required: /^yes$/i.test(requiredText), ...(choices ? { choices } : {}) });
-    });
-    await ctx.reply(`✅ ${escapeHtml(label)} added.`, { parse_mode: "HTML" });
+    const choices = type === "choice" ? (await askText(conversation, ctx, "Comma-separated unique choices in the order they should appear:")).split(",") : undefined;
+    try {
+      await conversation.external(async () => {
+        const temple = await deps.temples.findByGroupChatId(String(ctx.chat?.id ?? ""));
+        if (!temple) throw new Error("Temple not found");
+        await deps.schemaService.addField(temple, { label, type, ocrHint: hint, required: /^yes$/i.test(requiredText), ...(choices ? { choices } : {}) });
+      });
+      await ctx.reply(`✅ ${escapeHtml(label)} added.`, { parse_mode: "HTML" });
+    } catch (error) {
+      await ctx.reply(error instanceof Error ? error.message : "Could not add the field.");
+    }
   };
 }
 
 function editSchemaFieldConversation(deps: BotDependencies) {
-  return async (conversation: Handle, ctx: Context, action: "rename" | "hint", key: string): Promise<void> => {
-    const value = await askText(conversation, ctx, action === "rename" ? "New field label:" : "New OCR instruction:");
-    await conversation.external(async () => {
-      const temple = await deps.temples.findByGroupChatId(String(ctx.chat?.id ?? ""));
-      if (!temple) throw new Error("Temple not found");
-      if (action === "rename") await deps.schemaService.rename(temple, key, value);
-      else await deps.schemaService.changeHint(temple, key, value);
-    });
-    await ctx.reply("✅ Field updated.");
+  return async (conversation: Handle, ctx: Context, action: "rename" | "hint" | "choices", key: string): Promise<void> => {
+    const prompt = action === "rename" ? "New field label:" : action === "hint" ? "New OCR instruction:" : "Comma-separated unique choices in the order they should appear:";
+    const value = await askText(conversation, ctx, prompt);
+    try {
+      await conversation.external(async () => {
+        const temple = await deps.temples.findByGroupChatId(String(ctx.chat?.id ?? ""));
+        if (!temple) throw new Error("Temple not found");
+        if (action === "rename") await deps.schemaService.rename(temple, key, value);
+        else if (action === "hint") await deps.schemaService.changeHint(temple, key, value);
+        else await deps.schemaService.changeChoices(temple, key, value.split(","));
+      });
+      await ctx.reply("✅ Field updated.");
+    } catch (error) {
+      await ctx.reply(error instanceof Error ? error.message : "Could not update the field.");
+    }
   };
 }
 

@@ -170,33 +170,60 @@ export function callbacks(deps: BotDependencies): Composer<AppContext> {
     const view = await group(ctx, deps);
     const temple = await view?.temple();
     if (!view || !temple || !(await view.isGroupAdmin())) return ctx.answerCallbackQuery({ text: "Admins only." });
-    const field = [...temple.schema.fields].sort((a, b) => a.displayOrder - b.displayOrder)[Number(ctx.match[1])];
+    const field = deps.groupFields.all(temple)[Number(ctx.match[1])];
     if (!field) return ctx.answerCallbackQuery({ text: "Field not found." });
-    await ctx.editMessageText(`<b>${escapeHtml(field.label)}</b>\nType: ${escapeHtml(field.type)}\n${field.required ? "Required" : "Optional"}\n${field.active ? "Active" : "Inactive"}\nOCR: ${escapeHtml(field.ocrHint)}`, {
-      parse_mode: "HTML", reply_markup: fieldSettingsKeyboard(field),
+    const choices = field.type === "choice" ? `\nOptions: ${field.choices?.map(escapeHtml).join(" → ") || "None"}` : "";
+    await ctx.editMessageText(`<b>${escapeHtml(field.label)}</b>\nType: ${escapeHtml(field.type)}\n${field.required ? "Required" : "Optional"}\n${field.active ? "Active" : "Inactive"}${choices}\nOCR: ${escapeHtml(field.ocrHint)}`, {
+      parse_mode: "HTML", reply_markup: fieldSettingsKeyboard(field, deps.groupFields.isCustomField(field.key)),
     });
     await ctx.answerCallbackQuery();
   });
 
-  composer.callbackQuery(/^settings_action:(rename|hint|required|active|up|down):(.+)$/, async (ctx) => {
+  composer.callbackQuery(/^settings_action:(rename|hint|choices|required|active|up|down|delete):(.+)$/, async (ctx) => {
     const view = await group(ctx, deps);
     const temple = await view?.temple();
     if (!view || !temple || !(await view.isGroupAdmin())) return ctx.answerCallbackQuery({ text: "Admins only." });
-    const action = ctx.match[1] as "rename" | "hint" | "required" | "active" | "up" | "down";
+    const action = ctx.match[1] as "rename" | "hint" | "choices" | "required" | "active" | "up" | "down" | "delete";
     const key = ctx.match[2] ?? "";
     await ctx.answerCallbackQuery();
-    if (action === "rename" || action === "hint") return replaceConversation(ctx, "editSchemaField", action, key);
+    if (action === "rename" || action === "hint" || action === "choices") return replaceConversation(ctx, "editSchemaField", action, key);
+    if (action === "delete") {
+      const field = deps.groupFields.all(temple).find((candidate) => candidate.key === key);
+      if (!field || !deps.groupFields.isCustomField(key)) return ctx.reply("Only custom fields can be deleted.");
+      return ctx.editMessageText(`Delete <b>${escapeHtml(field.label)}</b>? Existing spreadsheet data and its column will be kept.`, {
+        parse_mode: "HTML",
+        reply_markup: { inline_keyboard: [[
+          { text: "Delete", callback_data: `settings_delete:${key}` },
+          { text: "Cancel", callback_data: "settings_back" },
+        ]] },
+      });
+    }
     try {
       if (action === "required") await deps.schemaService.toggleRequired(temple, key);
       if (action === "active") await deps.schemaService.toggleActive(temple, key);
       if (action === "up") await deps.schemaService.move(temple, key, -1);
       if (action === "down") await deps.schemaService.move(temple, key, 1);
-      await ctx.editMessageText(settingsText(temple), { parse_mode: "HTML", reply_markup: settingsKeyboard(temple) });
+      const configured = deps.groupFields.withResolvedSchema(temple);
+      await ctx.editMessageText(settingsText(configured), { parse_mode: "HTML", reply_markup: settingsKeyboard(configured) });
     } catch (error) {
-      const message = error instanceof Error && /^System fields must remain (required|active)$/.test(error.message)
+      const message = error instanceof Error && /^System fields must remain active$/.test(error.message)
         ? error.message
         : "Could not update the field. Please try again.";
       await ctx.reply(message);
+    }
+  });
+
+  composer.callbackQuery(/^settings_delete:(.+)$/, async (ctx) => {
+    const view = await group(ctx, deps);
+    const temple = await view?.temple();
+    if (!view || !temple || !(await view.isGroupAdmin())) return ctx.answerCallbackQuery({ text: "Admins only." });
+    try {
+      await deps.schemaService.deleteCustomField(temple, ctx.match[1] ?? "");
+      const configured = deps.groupFields.withResolvedSchema(temple);
+      await ctx.editMessageText(settingsText(configured), { parse_mode: "HTML", reply_markup: settingsKeyboard(configured) });
+      await ctx.answerCallbackQuery({ text: "Field deleted; Sheet data kept." });
+    } catch (error) {
+      await ctx.answerCallbackQuery({ text: error instanceof Error ? error.message : "Could not delete field." });
     }
   });
 
@@ -204,7 +231,8 @@ export function callbacks(deps: BotDependencies): Composer<AppContext> {
     const view = await group(ctx, deps);
     const temple = await view?.temple();
     if (!view || !temple || !(await view.isGroupAdmin())) return ctx.answerCallbackQuery({ text: "Admins only." });
-    await ctx.editMessageText(settingsText(temple), { parse_mode: "HTML", reply_markup: settingsKeyboard(temple) });
+    const configured = deps.groupFields.withResolvedSchema(temple);
+    await ctx.editMessageText(settingsText(configured), { parse_mode: "HTML", reply_markup: settingsKeyboard(configured) });
     await ctx.answerCallbackQuery();
   });
   return composer;

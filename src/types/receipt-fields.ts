@@ -42,6 +42,6 @@ export function assertSchema(schema: ReceiptSchema): void {
   if (keys.size !== schema.fields.length) throw new Error("Receipt field keys must be unique");
   for (const key of [AMOUNT_KEY, PAYMENT_MODE_KEY]) {
     const field = schema.fields.find((candidate) => candidate.key === key);
-    if (!field?.active || !field.required) throw new Error(`${key} must remain active and required`);
+    if (!field?.active) throw new Error(`${key} must remain active`);
   }
 }

@@ -6,6 +6,7 @@ import type {
   RegistrationRepository, TempleRepository,
 } from "./contracts.js";
 import type { Clock } from "./clock.js";
+import { GroupFieldResolver } from "./group-fields.js";
 
 export class TempleService {
   constructor(
@@ -52,30 +53,44 @@ export class SchemaService {
     private readonly temples: TempleRepository,
     private readonly ledger: Ledger,
     private readonly reservedSheetColumns: readonly number[] = [],
+    private readonly groupFields = new GroupFieldResolver([]),
   ) {}
 
   async addField(temple: Temple, input: { label: string; type: "text" | "date" | "money" | "choice"; required: boolean; ocrHint: string; choices?: string[] }): Promise<Temple> {
-    const keyBase = input.label.toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_|_$/g, "") || "field";
+    const label = input.label.trim().replace(/\s+/g, " ");
+    this.assertUniqueLabel(temple, label);
+    const choices = input.type === "choice" ? this.normalizedChoices(input.choices ?? []) : undefined;
+    const keyBase = label.toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_|_$/g, "") || "field";
     let key = keyBase;
     let suffix = 2;
     while (temple.schema.fields.some((field) => field.key === key)) key = `${keyBase}_${suffix++}`;
     const sheetColumn = this.nextSheetColumn(temple);
-    const displayOrder = Math.max(-1, ...temple.schema.fields.map((field) => field.displayOrder)) + 1;
-    temple.schema.fields.push({ key, label: input.label, type: input.type, required: input.required, active: true, ocrHint: input.ocrHint, displayOrder, sheetColumn, ...(input.choices ? { choices: input.choices } : {}) });
+    const displayOrder = Math.max(-1, ...this.groupFields.all(temple).map((field) => field.displayOrder)) + 1;
+    temple.schema.fields.push({ key, label, type: input.type, required: input.required, active: true, ocrHint: input.ocrHint.trim(), displayOrder, sheetColumn, ...(choices ? { choices } : {}) });
     return this.save(temple);
   }
 
-  async rename(temple: Temple, key: string, label: string): Promise<Temple> { this.field(temple, key).label = label; return this.save(temple); }
+  async rename(temple: Temple, key: string, label: string): Promise<Temple> { const normalized = label.trim().replace(/\s+/g, " "); this.assertUniqueLabel(temple, normalized, key); this.field(temple, key).label = normalized; return this.save(temple); }
   async changeHint(temple: Temple, key: string, ocrHint: string): Promise<Temple> { this.field(temple, key).ocrHint = ocrHint; return this.save(temple); }
-  async toggleRequired(temple: Temple, key: string): Promise<Temple> { const field = this.field(temple, key); if (key === "amount" || key === "paymentMode") throw new Error("System fields must remain required"); field.required = !field.required; return this.save(temple); }
+  async changeChoices(temple: Temple, key: string, choices: string[]): Promise<Temple> { const field = this.field(temple, key); if (field.type !== "choice") throw new Error("Only choice fields have options"); field.choices = this.normalizedChoices(choices); return this.save(temple); }
+  async toggleRequired(temple: Temple, key: string): Promise<Temple> { const field = this.field(temple, key); field.required = !field.required; return this.save(temple); }
   async toggleActive(temple: Temple, key: string): Promise<Temple> { const field = this.field(temple, key); if (key === "amount" || key === "paymentMode") throw new Error("System fields must remain active"); field.active = !field.active; return this.save(temple); }
   async move(temple: Temple, key: string, direction: -1 | 1): Promise<Temple> {
-    const ordered = [...temple.schema.fields].sort((a, b) => a.displayOrder - b.displayOrder);
+    const ordered = this.groupFields.all(temple);
     const index = ordered.findIndex((field) => field.key === key);
     const other = ordered[index + direction];
     const field = ordered[index];
     if (!field || !other) return temple;
     [field.displayOrder, other.displayOrder] = [other.displayOrder, field.displayOrder];
+    return this.save(temple);
+  }
+
+  async deleteCustomField(temple: Temple, key: string): Promise<Temple> {
+    if (this.groupFields.isProjectField(key)) throw new Error("Project fields cannot be deleted; deactivate them instead");
+    const field = this.field(temple, key);
+    field.active = false;
+    field.deleted = true;
+    this.resequence(temple);
     return this.save(temple);
   }
 
@@ -107,7 +122,24 @@ export class SchemaService {
     return this.save(temple);
   }
 
-  private field(temple: Temple, key: string) { const field = temple.schema.fields.find((candidate) => candidate.key === key); if (!field) throw new Error("Field not found"); return field; }
+  private field(temple: Temple, key: string) { const field = temple.schema.fields.find((candidate) => candidate.key === key && !candidate.deleted); if (!field) throw new Error("Field not found"); return field; }
+  private assertUniqueLabel(temple: Temple, label: string, exceptKey?: string): void {
+    if (!label) throw new Error("Field name is required");
+    const identity = label.toLocaleLowerCase();
+    if (this.groupFields.all(temple).some((field) => field.key !== exceptKey && field.label.trim().toLocaleLowerCase() === identity)) {
+      throw new Error("A field with that name already exists");
+    }
+  }
+  private normalizedChoices(values: string[]): string[] {
+    const choices = values.map((value) => value.trim()).filter(Boolean);
+    if (choices.length === 0) throw new Error("Choice fields require at least one option");
+    const unique = new Set(choices.map((choice) => choice.toLocaleLowerCase()));
+    if (unique.size !== choices.length) throw new Error("Choice options must be unique");
+    return choices;
+  }
+  private resequence(temple: Temple): void {
+    this.groupFields.all(temple).forEach((field, index) => { this.field(temple, field.key).displayOrder = index; });
+  }
   private nextSheetColumn(temple: Temple): number {
     const occupied = new Set([
       ...temple.schema.fields.map((field) => field.sheetColumn),
@@ -117,7 +149,7 @@ export class SchemaService {
     while (occupied.has(candidate)) candidate += 1;
     return candidate;
   }
-  private async save(temple: Temple): Promise<Temple> { assertSchema(temple.schema); temple.schema.version += 1; await this.ledger.synchronizeSchema(temple); await this.temples.update(temple); return temple; }
+  private async save(temple: Temple): Promise<Temple> { assertSchema(this.groupFields.schema(temple)); temple.schema.version += 1; await this.ledger.synchronizeSchema(this.groupFields.withResolvedSchema(temple)); await this.temples.update(temple); return temple; }
 }
 
 export class ReceiptService {
@@ -127,6 +159,7 @@ export class ReceiptService {
     private readonly ledger: Ledger,
     private readonly ids: Identifier,
     private readonly clock: Clock,
+    private readonly groupFields = new GroupFieldResolver([]),
   ) {}
 
   async startDraft(temple: Temple, userId: string, userName: string, values: Partial<Record<string, ReceiptFieldValue>> = {}): Promise<ReceiptDraft> {
@@ -138,7 +171,7 @@ export class ReceiptService {
     const draft: ReceiptDraft = {
       id: this.ids.short(), receiptCode: this.ids.short(), templeId: temple.id,
       groupChatId: temple.groupChatId, createdByUserId: userId, createdByName: userName,
-      schema: cloneSchema(temple.schema.fields, temple.schema.version), data: { values: presentValues },
+      schema: this.groupFields.schema(temple), data: { values: presentValues },
       status: "pending", createdAt: now, updatedAt: now,
     };
     await this.drafts.create(draft);
@@ -161,7 +194,10 @@ export class ReceiptService {
   async togglePaymentMode(id: string): Promise<ReceiptDraft | undefined> {
     const draft = await this.drafts.find(id);
     if (!draft || draft.status !== "pending") return undefined;
-    draft.data.values[PAYMENT_MODE_KEY] = draft.data.values[PAYMENT_MODE_KEY] === "Cash" ? "UPI" : "Cash";
+    const configured = activeFields(draft.schema).find((field) => field.key === PAYMENT_MODE_KEY)?.choices;
+    const choices = configured?.length ? configured : ["Cash", "UPI"];
+    const current = choices.indexOf(String(draft.data.values[PAYMENT_MODE_KEY] ?? ""));
+    draft.data.values[PAYMENT_MODE_KEY] = choices[(current + 1) % choices.length]!;
     draft.updatedAt = this.clock.now();
     await this.drafts.update(draft);
     return draft;
@@ -191,7 +227,16 @@ export class ReceiptService {
       createdAt: this.clock.now(),
     };
     try {
-      await this.ledger.appendReceiptIfAbsent(temple, receipt);
+      // Keep draft snapshots writable even if a custom field was retired while
+      // this draft was open. The old column is rebound, never deleted.
+      const currentFields = this.groupFields.all(temple);
+      const currentKeys = new Set(currentFields.map((field) => field.key));
+      const snapshotOnlyFields = draft.schema.fields.filter((field) => !currentKeys.has(field.key));
+      const ledgerTemple: Temple = {
+        ...temple,
+        schema: cloneSchema([...currentFields, ...snapshotOnlyFields], temple.schema.version),
+      };
+      await this.ledger.appendReceiptIfAbsent(ledgerTemple, receipt);
       await this.receipts.createIfAbsent(receipt);
       await this.drafts.delete(id);
       return receipt;

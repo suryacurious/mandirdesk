@@ -14,6 +14,7 @@ import { TelegramQrGenerator } from "../integrations/qr.js";
 import { SystemClock } from "./clock.js";
 import { Api } from "grammy";
 import { TelegramCommandMenu } from "../telegram/menus.js";
+import { GroupFieldResolver } from "./group-fields.js";
 
 export interface Application { deps: BotDependencies; database: MongoDatabase }
 
@@ -35,20 +36,21 @@ export function createApplication(config: AppConfig): Application {
   );
   const commandMenu = new TelegramCommandMenu(new Api(config.telegram.botToken));
   const groupMigration = new MongoGroupMigration(database, names);
+  const groupFields = new GroupFieldResolver(config.defaults.receiptFields);
   return {
     database,
     deps: {
-      config, temples, drafts, receipts, conversations, receiptReader, commandMenu, groupMigration,
+      config, temples, drafts, receipts, conversations, receiptReader, commandMenu, groupMigration, groupFields,
       qr: new TelegramQrGenerator(config.telegram.botUsername),
       templeService: new TempleService(config, temples, registrations, ledger, ids, clock),
-      receiptService: new ReceiptService(drafts, receipts, ledger, ids, clock),
+      receiptService: new ReceiptService(drafts, receipts, ledger, ids, clock, groupFields),
       deliveryService: new DeliveryService(temples, receipts, views, ledger, clock),
       statusService: new StatusService(receipts, clock),
       queryService: new QueryService(ledger, new FallbackLedgerAnswerer(
         new GeminiLedgerAnswerer(config.gemini, config.openRouter.queryPrompt),
         new OpenRouterLedgerAnswerer(config.openRouter),
       )),
-      schemaService: new SchemaService(temples, ledger, [config.google.metadataColumns.addedBy]),
+      schemaService: new SchemaService(temples, ledger, [config.google.metadataColumns.addedBy], groupFields),
     },
   };
 }

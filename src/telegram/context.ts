@@ -124,7 +124,8 @@ export class GroupContext extends BotContext {
     if (!(await this.isGroupAdmin())) return this.reply("Only current Telegram group admins can change settings.");
     const temple = await this.temple();
     if (!temple) return this.reply("This group is not registered.");
-    return this.reply(settingsText(temple), { parse_mode: "HTML", reply_markup: settingsKeyboard(temple) });
+    const configured = this.deps.groupFields.withResolvedSchema(temple);
+    return this.reply(settingsText(configured), { parse_mode: "HTML", reply_markup: settingsKeyboard(configured) });
   }
 
   async showDraft(draft: ReceiptDraft): Promise<unknown> {

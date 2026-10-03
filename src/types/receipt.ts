@@ -12,6 +12,8 @@ export interface ReceiptFieldDefinition {
   choices?: string[];
   displayOrder: number;
   sheetColumn: number;
+  /** Group-created fields may be retired without deleting their Sheet column. */
+  deleted?: boolean;
 }
 
 export interface ReceiptSchema { version: number; fields: ReceiptFieldDefinition[] }
