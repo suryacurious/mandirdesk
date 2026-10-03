@@ -118,6 +118,8 @@ test("schema editor preserves immutable type and Sheet column", async () => {
   const changed = source.schema.fields.find((field) => field.key === "gotram")!;
   assert.equal(changed.sheetColumn, column);
   assert.equal(changed.type, type);
+  assert.equal(changed.displayOrder, 2);
+  assert.equal(source.schema.fields.find((field) => field.key === "name")?.displayOrder, 3);
   await assert.rejects(service.toggleActive(source, "amount"), /must remain active/);
   await service.toggleRequired(source, "paymentMode");
   assert.equal(source.schema.fields.find((field) => field.key === "paymentMode")?.required, false);

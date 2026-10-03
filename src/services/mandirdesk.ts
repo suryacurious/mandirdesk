@@ -84,9 +84,13 @@ export class SchemaService {
     const ordered = this.groupFields.all(temple);
     const index = ordered.findIndex((field) => field.key === key);
     const other = ordered[index + direction];
-    const field = ordered[index];
-    if (!field || !other) return temple;
-    [field.displayOrder, other.displayOrder] = [other.displayOrder, field.displayOrder];
+    const orderedField = ordered[index];
+    if (!orderedField || !other) return temple;
+    // GroupFieldResolver returns defensive clones. Apply the swap to the
+    // authoritative group schema so the new sequence is actually persisted.
+    const field = this.field(temple, orderedField.key);
+    const otherField = this.field(temple, other.key);
+    [field.displayOrder, otherField.displayOrder] = [otherField.displayOrder, field.displayOrder];
     return this.save(temple);
   }
 
