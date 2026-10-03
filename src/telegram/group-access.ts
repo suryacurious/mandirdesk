@@ -33,7 +33,14 @@ export function requireAllowedAction(deps: BotDependencies, policy = new AccessP
   return async (ctx, next) => {
     if (!isGroupChat(ctx) || !ctx.chat || !ctx.from) { await next(); return; }
     const temple = await deps.temples.findByGroupChatId(String(ctx.chat.id));
-    if (!temple) { await next(); return; }
+    if (!temple) {
+      const isCommand = ctx.msg?.text?.trim().startsWith("/") ?? false;
+      if (isCommand || ctx.callbackQuery) {
+        await deps.commandMenu.syncUnregistered(String(ctx.chat.id)).catch(() => undefined);
+      }
+      await next();
+      return;
+    }
 
     let refreshToken: string | undefined;
     try { refreshToken = await deps.googleTokens.get(temple.id); }

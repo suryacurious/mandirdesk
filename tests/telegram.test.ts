@@ -109,6 +109,20 @@ test("Google lock middleware admits admin /reconnect and blocks members", async 
   assert.match(replies.at(-1) ?? "", /Ask your group administrator to run \/reconnect/);
 });
 
+test("unregistered group commands replace stale Telegram menu scopes", async () => {
+  let synchronized = "";
+  let continued = 0;
+  const deps = {
+    temples: { findByGroupChatId: async () => undefined },
+    commandMenu: { syncUnregistered: async (groupChatId: string) => { synchronized = groupChatId; } },
+  } as unknown as BotDependencies;
+  const raw = context("group", 7);
+  Object.assign(raw, { msg: { text: "/help", message_id: 1 } });
+  await requireAllowedAction(deps)(raw, async () => { continued += 1; });
+  assert.equal(synchronized, "-1001");
+  assert.equal(continued, 1);
+});
+
 test("help remains useful to every user before registration", async () => {
   const replies: string[] = [];
   const raw = context("group", 7);
@@ -252,6 +266,20 @@ test("registered menu synchronization sets member and administrator chat scopes"
   ]);
   assert.deepEqual(calls[0]?.commands.map(({ command }) => command), ["help", "adddetails", "addphoto", "status", "query"]);
   assert.deepEqual(calls[1]?.commands.map(({ command }) => command), ["help", "adddetails", "addphoto", "status", "query", "settings", "disconnect"]);
+});
+
+test("unregistered menu overrides stale chat scopes with only help and admin register", async () => {
+  const calls: Array<{ commands: string[]; scope: string }> = [];
+  const api = {
+    setMyCommands: async (commands: Array<{ command: string }>, options: { scope: { type: string } }) => {
+      calls.push({ commands: commands.map((item) => item.command), scope: options.scope.type });
+    },
+  };
+  await new TelegramCommandMenu(api as never).syncUnregistered("-5518491624");
+  assert.deepEqual(calls, [
+    { commands: ["help"], scope: "chat" },
+    { commands: ["help", "register"], scope: "chat_administrators" },
+  ]);
 });
 
 test("legacy member command overrides are cleared so group scopes apply", async () => {

@@ -15,6 +15,7 @@ const DISCONNECT_COMMAND = { command: "disconnect", description: "Revoke Google 
 export interface CommandMenu {
   syncTemple(groupChatId: string): Promise<void>;
   syncLocked(groupChatId: string): Promise<void>;
+  syncUnregistered(groupChatId: string): Promise<void>;
   clearMemberOverride(groupChatId: string, userId: string): Promise<void>;
 }
 
@@ -34,6 +35,16 @@ export class TelegramCommandMenu implements CommandMenu {
     await Promise.all([
       this.api.setMyCommands([], { scope: { type: "chat", chat_id: chatId } }),
       this.api.setMyCommands([{ command: "reconnect", description: "Authorize the group’s Google account" }], {
+        scope: { type: "chat_administrators", chat_id: chatId },
+      }),
+    ]);
+  }
+
+  async syncUnregistered(groupChatId: string): Promise<void> {
+    const chatId = Number(groupChatId);
+    await Promise.all([
+      this.api.setMyCommands([HELP_COMMAND], { scope: { type: "chat", chat_id: chatId } }),
+      this.api.setMyCommands([HELP_COMMAND, REGISTER_COMMAND], {
         scope: { type: "chat_administrators", chat_id: chatId },
       }),
     ]);

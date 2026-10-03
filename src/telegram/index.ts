@@ -48,7 +48,7 @@ export function createBot(deps: BotDependencies, botInfo?: UserFromGetMe): Bot<A
       if (temple) {
         if (connected) await deps.commandMenu.syncTemple(String(ctx.chat.id));
         else await deps.commandMenu.syncLocked(String(ctx.chat.id));
-      }
+      } else await deps.commandMenu.syncUnregistered(String(ctx.chat.id));
       await ctx.reply(temple
         ? connected
           ? "✅ MandirDesk is ready. Use /help to see the available commands."
