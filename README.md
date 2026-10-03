@@ -25,7 +25,9 @@ Private `/start <payload>` opens a receipt from a QR or deep link. `/start` with
 - `/status` shows the selected day’s Cash, UPI, and total collections in INR, a seven-day bar graph and total, all-time totals, and buttons for inspecting each day. Day boundaries use the configured IST timezone. The Sheet Dashboard also contains Today and All Time columns.
 - `/query <question>` answers immediately. Plain `/query` sends a force-reply prompt and answers the user's reply. Both forms send the current receipt ledger and that one question to Gemini, with OpenRouter as fallback. Each invocation is stateless; no query history is stored or sent, and the system prompt forbids follow-up questions.
 - Every draft snapshots its schema version. Later field changes do not change existing drafts or receipts.
-- Amount and Payment Mode are permanent active, required fields. Admins may add, rename, require, deactivate, reactivate, and reorder other fields with `/settings`.
+- Amount and Payment Mode remain active so totals and Sheet formulas keep working, but their project-level required setting can be overridden per group. Admins may add uniquely named fields, edit unique choice options, rename, require, deactivate, reactivate, reorder, and delete custom fields with `/settings`.
+- Guided entry, photo OCR, review, and new receipt snapshots all use the same group field resolver, including the group's current order, required flags, choice options, labels, and OCR hints.
+- Deleting a custom field only retires it from future prompts and OCR. Its stable Sheet column, metadata, and all existing spreadsheet values remain untouched; newly created fields receive new columns.
 - Each Sheet column carries Google developer metadata containing its stable field key. Before every save, MandirDesk uses existing metadata or adds missing metadata by matching the current header/configured position. Users may reorder whole columns without breaking later writes; visible headers are synchronized from the schema.
 - Each confirmed row records the Telegram display name of the person who created it in the configured `Added By` metadata column.
 - The command sender or a current Telegram group admin may edit, toggle payment mode, confirm, or discard a draft.
@@ -69,7 +71,7 @@ With live values in `.env.local`, run the interactive integration playground:
 npm run playground
 ```
 
-It can verify MongoDB, Telegram, and Google OAuth; OCR one receipt from `images/`; and optionally create and share a real test spreadsheet.
+It can verify MongoDB, Telegram, and Google authentication; OCR one receipt from `images/`; and optionally create and share a real test spreadsheet.
 
 Run OCR against the example receipts in `images/` after setting `GEMINI_API_KEY` (OpenRouter remains the fallback):
 
@@ -79,7 +81,7 @@ npm run ocr:samples
 
 The test suite uses in-memory repository classes. It does not require MongoDB, Google, Gemini, OpenRouter, or Telegram.
 
-Run `npm run test:integration` when `.env.local` is configured and Production is deployed. It verifies local Google OAuth, folder access, temporary spreadsheet creation/deletion, and the protected Production health path.
+Run `npm run test:integration` when `.env.local` is configured and Production is deployed. It verifies local Google authentication, folder access, temporary spreadsheet creation/deletion, and the protected Production health path.
 
 ## Vercel Hobby or Railway
 
@@ -97,17 +99,23 @@ Hobby is intended for personal, non-commercial use. Use Vercel Pro or Railway wh
 4. Copy the Node.js connection string into `MONGODB_URI` and keep `MONGODB_DATABASE=mandirdesk`.
 5. Do not add TTL indexes. The app creates its unique and query indexes on webhook startup and through the command synchronization script.
 
-### 2. Create the Google OAuth application
+### 2. Configure durable Google authentication
+
+For a personal Google account, use OAuth:
 
 1. Create a Google Cloud project.
 2. Enable **Google Sheets API** and **Google Drive API**.
-3. Configure the OAuth consent screen. Add the Google account that will own temple spreadsheets as a test user if the app remains in testing mode.
+3. Configure the OAuth consent screen and publish it to **Production** before issuing the final refresh token. External apps left in Testing receive refresh tokens that expire after seven days.
 4. Create a Web application OAuth client that permits `http://localhost:53682/oauth2callback` as an authorized redirect URI. This URI is local helper configuration in `config/default.json`; it is not a Vercel environment variable.
 5. In that Google account, create the Drive folder that will contain every temple ledger. Copy the folder ID from its URL into `GOOGLE_DRIVE_FOLDER_ID`.
-6. Put the client ID, client secret, and folder ID in your local `.env.local` as `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, and `GOOGLE_DRIVE_FOLDER_ID`.
+6. Keep `GOOGLE_AUTH_MODE=oauth`, then put the client ID, client secret, and folder ID in your local `.env.local` as `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, and `GOOGLE_DRIVE_FOLDER_ID`.
 7. Run `npm run setup -- authorize-google`, open the displayed URL, sign in as the spreadsheet-owning Google account, and copy the returned `GOOGLE_REFRESH_TOKEN` into `.env.local` and Vercel. Run authorization again whenever the configured Google scopes change.
 
-Run `npm run setup -- push-vercel-env` to interactively update all Vercel Production variables or only one group. Secret values are sent through stdin and are never printed.
+The Google client automatically creates and refreshes short-lived access tokens from that durable refresh token. Its persistence contract can load a refresh token before the first Google request and save a replacement refresh token if Google issues one; the storage backend is injected separately.
+
+For Google Workspace, `GOOGLE_AUTH_MODE=service_account` avoids user refresh tokens entirely. Set `GOOGLE_SERVICE_ACCOUNT_EMAIL` and `GOOGLE_SERVICE_ACCOUNT_PRIVATE_KEY`, and add the service account to a Shared Drive that contains `GOOGLE_DRIVE_FOLDER_ID`. `GOOGLE_DELEGATED_USER_EMAIL` is only for a Workspace administrator-configured domain-wide delegation setup.
+
+Run `npm run setup -- push-vercel-env` to interactively update all Vercel Production variables or only one group. Credentials are created as Vercel Secret variables, sent through stdin, and never printed or readable again from the dashboard.
 
 The helper prints the refresh token once because that is its purpose. Application requests and logs never print Google, Telegram, MongoDB, Gemini, or OpenRouter secrets.
 

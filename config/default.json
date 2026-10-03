@@ -23,9 +23,13 @@
       }
     },
     "google": {
+      "authMode": "oauth",
       "clientId": "",
       "clientSecret": "",
       "refreshToken": "",
+      "serviceAccountEmail": "",
+      "serviceAccountPrivateKey": "",
+      "delegatedUserEmail": "",
       "driveFolderId": "",
       "redirectUri": "http://localhost:53682/oauth2callback",
       "scopes": [

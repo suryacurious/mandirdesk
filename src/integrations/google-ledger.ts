@@ -2,6 +2,7 @@ import { google } from "googleapis";
 import type { AppConfig } from "../types/config.js";
 import type { Ledger } from "../services/contracts.js";
 import type { LedgerSnapshot, Receipt, ReceiptFieldDefinition, Temple } from "../types/receipt.js";
+import { createGoogleAuth, type GoogleRefreshTokenStore } from "./google-auth.js";
 
 function columnName(index: number): string {
   let result = "";
@@ -26,18 +27,22 @@ interface ColumnBinding {
 type ColumnMap = Map<string, number>;
 
 export class GoogleLedger implements Ledger {
-  private readonly auth;
+  private readonly authSession;
   private readonly sheets;
   private readonly drive;
 
-  constructor(private readonly config: AppConfig["google"], private readonly timezone: string) {
-    this.auth = new google.auth.OAuth2(config.clientId, config.clientSecret, config.redirectUri);
-    this.auth.setCredentials({ refresh_token: config.refreshToken });
-    this.sheets = google.sheets({ version: "v4", auth: this.auth });
-    this.drive = google.drive({ version: "v3", auth: this.auth });
+  constructor(
+    private readonly config: AppConfig["google"],
+    private readonly timezone: string,
+    refreshTokens?: GoogleRefreshTokenStore,
+  ) {
+    this.authSession = createGoogleAuth(config, refreshTokens);
+    this.sheets = google.sheets({ version: "v4", auth: this.authSession.client });
+    this.drive = google.drive({ version: "v3", auth: this.authSession.client });
   }
 
   async createTempleLedger(templeName: string, ownerEmail: string, fields: ReceiptFieldDefinition[]): Promise<string> {
+    await this.authSession.ready();
     const response = await this.drive.files.create({
       requestBody: {
         name: `${templeName} — MandirDesk Ledger`,
@@ -261,10 +266,12 @@ export class GoogleLedger implements Ledger {
   }
 
   async synchronizeSchema(temple: Temple): Promise<void> {
+    await this.authSession.ready();
     await this.synchronizeSchemaAndGetColumns(temple);
   }
 
   async appendReceiptIfAbsent(temple: Temple, receipt: Receipt): Promise<void> {
+    await this.authSession.ready();
     // A receipt may contain fields added after the spreadsheet was created.
     // Re-applying the current schema is idempotent and guarantees those stable
     // columns exist before the row is appended.
@@ -295,6 +302,7 @@ export class GoogleLedger implements Ledger {
   }
 
   async markDelivered(temple: Temple, receiptCode: string): Promise<void> {
+    await this.authSession.ready();
     const columns = await this.ensureColumnBindings(temple.sheetId, temple.schema.fields);
     const codeColumn = columns.get(CODE_KEY)!;
     const deliveredColumn = columns.get(DELIVERED_KEY)!;
@@ -313,6 +321,7 @@ export class GoogleLedger implements Ledger {
   }
 
   async snapshot(temple: Temple): Promise<LedgerSnapshot> {
+    await this.authSession.ready();
     await this.synchronizeSchemaAndGetColumns(temple);
     const response = await this.sheets.spreadsheets.values.get({
       spreadsheetId: temple.sheetId,

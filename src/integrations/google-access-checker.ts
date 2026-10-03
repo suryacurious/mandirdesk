@@ -1,19 +1,19 @@
 import { google } from "googleapis";
 import type { AppConfig } from "../types/config.js";
+import { createGoogleAuth, type GoogleRefreshTokenStore } from "./google-auth.js";
 
 export class GoogleAccessChecker {
-  constructor(private readonly config: AppConfig["google"]) {}
+  constructor(
+    private readonly config: AppConfig["google"],
+    private readonly refreshTokens?: GoogleRefreshTokenStore,
+  ) {}
 
   async verify(): Promise<void> {
-    const auth = new google.auth.OAuth2(
-      this.config.clientId,
-      this.config.clientSecret,
-      this.config.redirectUri,
-    );
-    auth.setCredentials({ refresh_token: this.config.refreshToken });
-    const drive = google.drive({ version: "v3", auth });
+    const auth = createGoogleAuth(this.config, this.refreshTokens);
+    await auth.ready();
+    const drive = google.drive({ version: "v3", auth: auth.client });
 
-    await auth.getAccessToken();
+    await auth.client.getAccessToken();
     const folder = await drive.files.get({
       fileId: this.config.driveFolderId,
       fields: "id,mimeType,capabilities(canAddChildren)",
@@ -42,4 +42,3 @@ export class GoogleAccessChecker {
     }
   }
 }
-

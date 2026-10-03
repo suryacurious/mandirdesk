@@ -14,9 +14,13 @@
       "databaseName": "MONGODB_DATABASE"
     },
     "google": {
+      "authMode": "GOOGLE_AUTH_MODE",
       "clientId": "GOOGLE_CLIENT_ID",
       "clientSecret": "GOOGLE_CLIENT_SECRET",
       "refreshToken": "GOOGLE_REFRESH_TOKEN",
+      "serviceAccountEmail": "GOOGLE_SERVICE_ACCOUNT_EMAIL",
+      "serviceAccountPrivateKey": "GOOGLE_SERVICE_ACCOUNT_PRIVATE_KEY",
+      "delegatedUserEmail": "GOOGLE_DELEGATED_USER_EMAIL",
       "driveFolderId": "GOOGLE_DRIVE_FOLDER_ID"
     },
     "gemini": {

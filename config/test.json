@@ -12,6 +12,7 @@
       "databaseName": "mandirdesk_test"
     },
     "google": {
+      "authMode": "oauth",
       "clientId": "test-client",
       "clientSecret": "test-secret",
       "refreshToken": "test-refresh",
