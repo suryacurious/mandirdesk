@@ -6,6 +6,8 @@ test("privacy policy describes Google data use and credential storage", () => {
   assert.match(privacyPolicyPage, /Google API Services User Data Policy/);
   assert.match(privacyPolicyPage, /Limited Use/);
   assert.match(privacyPolicyPage, /secrets vault/);
+  assert.match(privacyPolicyPage, /Google Sheet ledger information and the user’s question/);
+  assert.match(privacyPolicyPage, /\/query/);
   assert.match(privacyPolicyPage, /\/terms/);
 });
 

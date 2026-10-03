@@ -50,7 +50,8 @@ export const privacyPolicyPage = document("Privacy Policy", `
   <p>MandirDesk’s use and transfer of information received from Google APIs complies with the Google API Services User Data Policy, including its Limited Use requirements.</p>
 
   <h2>How information is used</h2>
-  <p>Information is used to operate receipt entry, OCR, ledger storage, totals, ledger questions, group settings, and private receipt delivery. Receipt photos and ledger content may be sent to configured AI providers only when needed to read a receipt or answer a ledger question.</p>
+  <p>Information is used to operate receipt entry, OCR, ledger storage, totals, ledger questions, group settings, and private receipt delivery. Receipt photos may be sent to configured AI providers when the photo-reading feature is used.</p>
+  <p><strong>When a user uses the <code>/query</code> feature, MandirDesk sends the Google Sheet ledger information and the user’s question to a configured AI provider so it can produce the requested answer.</strong> Sheet information is not sent to an AI provider for ordinary receipt entry, totals, settings, or receipt delivery.</p>
 
   <h2>Storage and security</h2>
   <p>Application records are stored in the service database. Google OAuth credentials are stored separately in a restricted secrets vault. MandirDesk applies access controls intended to keep each Telegram group’s configuration and Google authorization isolated from other groups.</p>
