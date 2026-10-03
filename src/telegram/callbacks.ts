@@ -8,6 +8,7 @@ import {
   formatStatus, statusKeyboard,
 } from "./presentation.js";
 import { receiptPayload } from "../integrations/qr.js";
+import { SchemaInputError } from "../services/mandirdesk.js";
 
 async function group(ctx: AppContext, deps: BotDependencies): Promise<GroupContext | undefined> {
   const view = BotContext.from(ctx, deps);
@@ -206,9 +207,8 @@ export function callbacks(deps: BotDependencies): Composer<AppContext> {
       const configured = deps.groupFields.withResolvedSchema(temple);
       await ctx.editMessageText(settingsText(configured), { parse_mode: "HTML", reply_markup: settingsKeyboard(configured) });
     } catch (error) {
-      const message = error instanceof Error && /^System fields must remain active$/.test(error.message)
-        ? error.message
-        : "Could not update the field. Please try again.";
+      console.error("Schema field update failed", error instanceof Error ? error.message : "unknown error");
+      const message = error instanceof SchemaInputError ? error.message : "Could not update the field. Please try again.";
       await ctx.reply(message);
     }
   });
@@ -223,7 +223,10 @@ export function callbacks(deps: BotDependencies): Composer<AppContext> {
       await ctx.editMessageText(settingsText(configured), { parse_mode: "HTML", reply_markup: settingsKeyboard(configured) });
       await ctx.answerCallbackQuery({ text: "Field deleted; Sheet data kept." });
     } catch (error) {
-      await ctx.answerCallbackQuery({ text: error instanceof Error ? error.message : "Could not delete field." });
+      console.error("Schema field deletion failed", error instanceof Error ? error.message : "unknown error");
+      await ctx.answerCallbackQuery({
+        text: error instanceof SchemaInputError ? error.message : "Could not delete the field. Please try again.",
+      });
     }
   });
 

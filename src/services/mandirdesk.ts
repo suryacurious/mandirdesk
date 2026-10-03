@@ -8,6 +8,11 @@ import type {
 import type { Clock } from "./clock.js";
 import { GroupFieldResolver } from "./group-fields.js";
 
+/** Safe validation feedback that may be shown to a Telegram user. */
+export class SchemaInputError extends Error {
+  constructor(message: string) { super(message); this.name = "SchemaInputError"; }
+}
+
 export class TempleService {
   constructor(
     private readonly config: AppConfig,
@@ -72,9 +77,9 @@ export class SchemaService {
 
   async rename(temple: Temple, key: string, label: string): Promise<Temple> { const normalized = label.trim().replace(/\s+/g, " "); this.assertUniqueLabel(temple, normalized, key); this.field(temple, key).label = normalized; return this.save(temple); }
   async changeHint(temple: Temple, key: string, ocrHint: string): Promise<Temple> { this.field(temple, key).ocrHint = ocrHint; return this.save(temple); }
-  async changeChoices(temple: Temple, key: string, choices: string[]): Promise<Temple> { const field = this.field(temple, key); if (field.type !== "choice") throw new Error("Only choice fields have options"); field.choices = this.normalizedChoices(choices); return this.save(temple); }
+  async changeChoices(temple: Temple, key: string, choices: string[]): Promise<Temple> { const field = this.field(temple, key); if (field.type !== "choice") throw new SchemaInputError("Only choice fields have options"); field.choices = this.normalizedChoices(choices); return this.save(temple); }
   async toggleRequired(temple: Temple, key: string): Promise<Temple> { const field = this.field(temple, key); field.required = !field.required; return this.save(temple); }
-  async toggleActive(temple: Temple, key: string): Promise<Temple> { const field = this.field(temple, key); if (key === "amount" || key === "paymentMode") throw new Error("System fields must remain active"); field.active = !field.active; return this.save(temple); }
+  async toggleActive(temple: Temple, key: string): Promise<Temple> { const field = this.field(temple, key); if (key === "amount" || key === "paymentMode") throw new SchemaInputError("System fields must remain active"); field.active = !field.active; return this.save(temple); }
   async move(temple: Temple, key: string, direction: -1 | 1): Promise<Temple> {
     const ordered = this.groupFields.all(temple);
     const index = ordered.findIndex((field) => field.key === key);
@@ -86,7 +91,7 @@ export class SchemaService {
   }
 
   async deleteCustomField(temple: Temple, key: string): Promise<Temple> {
-    if (this.groupFields.isProjectField(key)) throw new Error("Project fields cannot be deleted; deactivate them instead");
+    if (this.groupFields.isProjectField(key)) throw new SchemaInputError("Project fields cannot be deleted; deactivate them instead");
     const field = this.field(temple, key);
     field.active = false;
     field.deleted = true;
@@ -122,19 +127,19 @@ export class SchemaService {
     return this.save(temple);
   }
 
-  private field(temple: Temple, key: string) { const field = temple.schema.fields.find((candidate) => candidate.key === key && !candidate.deleted); if (!field) throw new Error("Field not found"); return field; }
+  private field(temple: Temple, key: string) { const field = temple.schema.fields.find((candidate) => candidate.key === key && !candidate.deleted); if (!field) throw new SchemaInputError("Field not found"); return field; }
   private assertUniqueLabel(temple: Temple, label: string, exceptKey?: string): void {
-    if (!label) throw new Error("Field name is required");
+    if (!label) throw new SchemaInputError("Field name is required");
     const identity = label.toLocaleLowerCase();
     if (this.groupFields.all(temple).some((field) => field.key !== exceptKey && field.label.trim().toLocaleLowerCase() === identity)) {
-      throw new Error("A field with that name already exists");
+      throw new SchemaInputError("A field with that name already exists");
     }
   }
   private normalizedChoices(values: string[]): string[] {
     const choices = values.map((value) => value.trim()).filter(Boolean);
-    if (choices.length === 0) throw new Error("Choice fields require at least one option");
+    if (choices.length === 0) throw new SchemaInputError("Choice fields require at least one option");
     const unique = new Set(choices.map((choice) => choice.toLocaleLowerCase()));
-    if (unique.size !== choices.length) throw new Error("Choice options must be unique");
+    if (unique.size !== choices.length) throw new SchemaInputError("Choice options must be unique");
     return choices;
   }
   private resequence(temple: Temple): void {

@@ -4,6 +4,7 @@ import type { BotDependencies } from "./dependencies.js";
 import type { ReceiptFieldDefinition, ReceiptFieldType, ReceiptFieldValue } from "../types/receipt.js";
 import { activeFields, normalizeFieldValue } from "../types/receipt-fields.js";
 import { draftKeyboard, escapeHtml, formatDraft, queryAnswerForTelegram } from "./presentation.js";
+import { SchemaInputError } from "../services/mandirdesk.js";
 
 type ConversationContext = Context;
 type Handle = Conversation<Context, ConversationContext>;
@@ -358,7 +359,8 @@ function addSchemaFieldConversation(deps: BotDependencies) {
       });
       await ctx.reply(`✅ ${escapeHtml(label)} added.`, { parse_mode: "HTML" });
     } catch (error) {
-      await ctx.reply(error instanceof Error ? error.message : "Could not add the field.");
+      console.error("Schema field creation failed", error instanceof Error ? error.message : "unknown error");
+      await ctx.reply(error instanceof SchemaInputError ? error.message : "Could not add the field. Please try again.");
     }
   };
 }
@@ -377,7 +379,8 @@ function editSchemaFieldConversation(deps: BotDependencies) {
       });
       await ctx.reply("✅ Field updated.");
     } catch (error) {
-      await ctx.reply(error instanceof Error ? error.message : "Could not update the field.");
+      console.error("Schema field edit failed", error instanceof Error ? error.message : "unknown error");
+      await ctx.reply(error instanceof SchemaInputError ? error.message : "Could not update the field. Please try again.");
     }
   };
 }
