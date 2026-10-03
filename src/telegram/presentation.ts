@@ -6,6 +6,10 @@ export function escapeHtml(value: unknown): string {
   return String(value).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 }
 
+export function googleAuthorizationKeyboard(url: string): InlineKeyboard {
+  return new InlineKeyboard().url("Authorize Google", url);
+}
+
 export function queryAnswerForTelegram(answer: string): { html: string; plain: string } {
   const maximumLength = 3900;
   const shortened = answer.length <= maximumLength ? answer : `${answer.slice(0, maximumLength - 1)}…`;

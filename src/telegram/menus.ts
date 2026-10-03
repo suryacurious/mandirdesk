@@ -10,9 +10,11 @@ export const REGISTERED_PUBLIC_COMMANDS = [
 const HELP_COMMAND = { command: "help", description: "Available commands" } as const;
 const REGISTER_COMMAND = { command: "register", description: "Register this temple group" } as const;
 const SETTINGS_COMMAND = { command: "settings", description: "Receipt fields and ledger" } as const;
+const DISCONNECT_COMMAND = { command: "disconnect", description: "Revoke Google access" } as const;
 
 export interface CommandMenu {
   syncTemple(groupChatId: string): Promise<void>;
+  syncLocked(groupChatId: string): Promise<void>;
   clearMemberOverride(groupChatId: string, userId: string): Promise<void>;
 }
 
@@ -25,6 +27,16 @@ export class TelegramCommandMenu implements CommandMenu {
 
   syncTemple(groupChatId: string): Promise<void> {
     return syncTempleCommands(this.api, groupChatId);
+  }
+
+  async syncLocked(groupChatId: string): Promise<void> {
+    const chatId = Number(groupChatId);
+    await Promise.all([
+      this.api.setMyCommands([], { scope: { type: "chat", chat_id: chatId } }),
+      this.api.setMyCommands([{ command: "reconnect", description: "Authorize the group’s Google account" }], {
+        scope: { type: "chat_administrators", chat_id: chatId },
+      }),
+    ]);
   }
 
   clearMemberOverride(groupChatId: string, userId: string): Promise<void> {
@@ -63,7 +75,7 @@ export async function syncTempleCommands(api: Api, groupChatId: string): Promise
   const chatId = Number(groupChatId);
   await Promise.all([
     api.setMyCommands(REGISTERED_PUBLIC_COMMANDS, { scope: { type: "chat", chat_id: chatId } }),
-    api.setMyCommands([...REGISTERED_PUBLIC_COMMANDS, SETTINGS_COMMAND], {
+    api.setMyCommands([...REGISTERED_PUBLIC_COMMANDS, SETTINGS_COMMAND, DISCONNECT_COMMAND], {
       scope: { type: "chat_administrators", chat_id: chatId },
     }),
   ]);

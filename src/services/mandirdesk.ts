@@ -33,9 +33,8 @@ export class TempleService {
     try {
       const schema = cloneSchema(this.config.defaults.receiptFields);
       assertSchema(schema);
-      const sheetId = await this.ledger.createTempleLedger(name, ownerEmail, schema.fields);
       const temple: Temple = {
-        id: this.ids.short(), groupChatId, name, sheetId, ownerEmail, schema, createdAt: this.clock.now(),
+        id: this.ids.short(), groupChatId, name, sheetId: "", ownerEmail: ownerEmail.toLowerCase(), schema, createdAt: this.clock.now(),
       };
       await this.temples.create(temple);
       await this.registrations.release(groupChatId);
@@ -44,6 +43,15 @@ export class TempleService {
       await this.registrations.fail(groupChatId, error instanceof Error ? error.message : "Registration failed");
       throw error;
     }
+  }
+
+  async completeGoogleSetup(temple: Temple): Promise<Temple> {
+    if (temple.sheetId) return temple;
+    const created = await this.ledger.createTempleLedger(temple, temple.schema.fields);
+    temple.sheetId = created.sheetId;
+    temple.driveFolderId = created.driveFolderId;
+    await this.temples.update(temple);
+    return temple;
   }
 
   async saveSchema(temple: Temple): Promise<void> {

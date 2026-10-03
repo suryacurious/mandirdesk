@@ -4,7 +4,7 @@ import { stdin, stdout } from "node:process";
 import { createInterface } from "node:readline/promises";
 import { google } from "googleapis";
 import { Api } from "grammy";
-import { GoogleLedger } from "../src/integrations/google-ledger.js";
+import { GoogleLedgerClient } from "../src/integrations/google-ledger.js";
 import { OpenRouterReceiptReader } from "../src/integrations/openrouter.js";
 import { FallbackReceiptReader, GeminiReceiptReader } from "../src/integrations/gemini.js";
 import { readConfig } from "../src/load-config.js";
@@ -53,11 +53,9 @@ async function readSampleReceipt(): Promise<void> {
 }
 
 async function createTestLedger(): Promise<void> {
-  const email = (await terminal.question("Google email to receive editor access: ")).trim();
-  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw new Error("Enter a valid email address");
-  const sheetId = await new GoogleLedger(config.google, config.app.timezone)
-    .createTempleLedger("MandirDesk Playground", email, config.defaults.receiptFields);
-  console.log(`✓ Test ledger created and shared: https://docs.google.com/spreadsheets/d/${sheetId}`);
+  const created = await new GoogleLedgerClient(config.google, config.app.timezone, config.google.refreshToken, async () => undefined)
+    .createTempleLedger("MandirDesk Playground", config.defaults.receiptFields);
+  console.log(`✓ Test ledger created: https://docs.google.com/spreadsheets/d/${created.sheetId}`);
 }
 
 try {

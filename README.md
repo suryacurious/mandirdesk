@@ -85,7 +85,7 @@ Run `npm run test:integration` when `.env.local` is configured and Production is
 
 ## Vercel Hobby or Railway
 
-Vercel Hobby can run this design for a personal, low-volume deployment. The webhook passes Telegram file IDs rather than uploading receipt images through Vercel, so the 4.5 MB function request limit is not a receipt-image limit. The function is configured for a 300-second maximum and reuses a MongoDB client across warm invocations.
+Vercel Hobby can run this design for a personal, low-volume deployment. The webhook passes Telegram file IDs rather than uploading receipt images through Vercel, so the 4.5 MB function request limit is not a receipt-image limit. The function is configured for a 300-second maximum and creates an isolated application/database client for each invocation.
 
 Hobby is intended for personal, non-commercial use. Use Vercel Pro or Railway when the deployment is an official organization service, needs paid support, or outgrows Hobby quotas. Railway Hobby currently has a monthly minimum charge. See [Vercel function limits](https://vercel.com/docs/functions/limitations), [Vercel Hobby terms and limits](https://vercel.com/docs/plans/hobby), and [Railway plans](https://docs.railway.com/pricing/plans).
 
@@ -101,27 +101,23 @@ Hobby is intended for personal, non-commercial use. Use Vercel Pro or Railway wh
 
 ### 2. Configure durable Google authentication
 
-See [Google authentication](docs/google-auth.md) for the complete OAuth/service-account migration guide, token lifecycle, Vercel Secret handling, and recovery procedures.
+See [Google authentication](docs/google-auth.md) for the per-group OAuth flow, encrypted token storage, migration notes, and recovery procedures.
 
 For a personal Google account, use OAuth:
 
 1. Create a Google Cloud project.
 2. Enable **Google Sheets API** and **Google Drive API**.
-3. Configure the OAuth consent screen and publish it to **Production** before issuing the final refresh token. External apps left in Testing receive refresh tokens that expire after seven days.
-4. Create a Web application OAuth client that permits `http://localhost:53682/oauth2callback` as an authorized redirect URI. This URI is local helper configuration in `config/default.json`; it is not a Vercel environment variable.
-5. In that Google account, create the Drive folder that will contain every temple ledger. Copy the folder ID from its URL into `GOOGLE_DRIVE_FOLDER_ID`.
-6. Keep `GOOGLE_AUTH_MODE=oauth`, then put the client ID, client secret, and folder ID in your local `.env.local` as `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, and `GOOGLE_DRIVE_FOLDER_ID`.
-7. Run `npm run setup -- authorize-google`, open the displayed URL, sign in as the spreadsheet-owning Google account, and copy the returned `GOOGLE_REFRESH_TOKEN` into `.env.local` and Vercel. Run authorization again whenever the configured Google scopes change.
+3. Configure the OAuth consent screen and publish it to **Production**. External apps left in Testing may receive refresh tokens that expire after seven days.
+4. Create a Web application OAuth client with `https://mandirdesk.vercel.app/api/google-oauth` as an authorized redirect URI.
+5. Store `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, and `GOOGLE_REDIRECT_URI` in the deployment.
+6. Generate one token-encryption key with `openssl rand -base64 32` and store it as the sensitive `GOOGLE_TOKEN_ENCRYPTION_KEY` variable. Never commit or print this key.
+7. Register a group and run `/reconnect` as its Telegram administrator. MandirDesk verifies the exact configured Google email, encrypts the refresh token in MongoDB, and creates the group's folder and ledger.
 
-The Google client automatically creates and refreshes short-lived access tokens from that durable refresh token. Its persistence contract can load a refresh token before the first Google request and save a replacement refresh token if Google issues one; the storage backend is injected separately.
-
-For Google Workspace, `GOOGLE_AUTH_MODE=service_account` avoids user refresh tokens entirely. Set `GOOGLE_SERVICE_ACCOUNT_EMAIL` and `GOOGLE_SERVICE_ACCOUNT_PRIVATE_KEY`, and add the service account to a Shared Drive that contains `GOOGLE_DRIVE_FOLDER_ID`. `GOOGLE_DELEGATED_USER_EMAIL` is only for a Workspace administrator-configured domain-wide delegation setup.
+Each group has an independent Google grant. `/disconnect` revokes and removes that grant without deleting its existing Sheet, and a later `/reconnect` resumes the same Sheet.
 
 Run `npm run setup -- push-vercel-env` to interactively update all Vercel Production variables or only one group. Credentials are created as Vercel Secret variables, sent through stdin, and never printed or readable again from the dashboard.
 
-The helper prints the refresh token once because that is its purpose. Application requests and logs never print Google, Telegram, MongoDB, Gemini, or OpenRouter secrets.
-
-Google OAuth uses a client ID, client secret, and refresh token so MandirDesk can act as the signed-in Google account after one-time consent. The Drive folder ID selects where every ledger is created. Sheet tab names, headers, scopes, collection names, OCR instructions, and default receipt fields live in `config/default.json`; they are not deployment secrets.
+Application requests and logs never print Google, Telegram, MongoDB, Gemini, OpenRouter, or encryption secrets. Sheet tab names, headers, scopes, collection names, OCR instructions, and default receipt fields live in `config/default.json`; they are not deployment secrets.
 
 ### 3. Create the Telegram bot
 

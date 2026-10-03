@@ -2,8 +2,9 @@ import type { Context } from "grammy";
 import type { ConversationFlavor } from "@grammyjs/conversations";
 import type { BotDependencies } from "./dependencies.js";
 import type { ReceiptDraft, Temple } from "../types/receipt.js";
-import { draftKeyboard, formatDraft, formatReceipt, formatStatus, queryAnswerForTelegram, settingsKeyboard, settingsText, statusKeyboard } from "./presentation.js";
+import { draftKeyboard, formatDraft, formatReceipt, formatStatus, googleAuthorizationKeyboard, queryAnswerForTelegram, settingsKeyboard, settingsText, statusKeyboard } from "./presentation.js";
 import { parseReceiptPayload } from "../integrations/qr.js";
+import { VaultUnavailableError } from "../integrations/google-token-vault.js";
 
 export type AppContext = Context & ConversationFlavor<Context>;
 type ReplyOptions = NonNullable<Parameters<Context["reply"]>[1]>;
@@ -86,6 +87,24 @@ export class GroupContext extends BotContext {
     return this.replaceConversation("register");
   }
 
+  async reconnect(): Promise<unknown> {
+    if (!(await this.isGroupAdmin())) return this.reply("Ask a group administrator to reconnect Google.");
+    const temple = await this.temple();
+    if (!temple) return this.reply("Register this group before connecting Google.");
+    return this.reply(`Connect the configured Google account: ${temple.ownerEmail}`, {
+      reply_markup: googleAuthorizationKeyboard(this.deps.googleLogin.authorizationUrl(temple, this.userId)),
+    });
+  }
+
+  async disconnect(): Promise<unknown> {
+    if (!(await this.isGroupAdmin())) return this.reply("Only current Telegram group admins can disconnect Google.");
+    const temple = await this.temple();
+    if (!temple) return this.reply("This group is not registered.");
+    await this.deps.googleLogin.disconnect(temple.id);
+    await this.deps.commandMenu.syncLocked(this.chatId).catch(() => undefined);
+    return this.reply("Google authorization was revoked and removed. Run /reconnect to authorize it again.");
+  }
+
   async addDetails(): Promise<unknown> {
     if (!(await this.temple())) return this.reply("This group is not registered.");
     await this.deps.drafts.deleteActiveForUser(this.chatId, this.userId);
@@ -141,6 +160,15 @@ export class PrivateContext extends BotContext {
     );
     const parsed = parseReceiptPayload(payload);
     if (!parsed) return this.reply("This receipt link is invalid.");
+    let token: string | undefined;
+    try { token = await this.deps.googleTokens.get(parsed.templeId); }
+    catch (error) {
+      if (error instanceof VaultUnavailableError) {
+        return this.reply("Credential storage is temporarily unavailable. Please try again shortly.");
+      }
+      throw error;
+    }
+    if (!token) return this.reply("Receipt access is locked. Ask the group administrator to reauthorize Google.");
     const delivered = await this.deps.deliveryService.deliver(parsed.templeId, parsed.receiptCode, this.chatId);
     if (!delivered) return this.reply("This receipt could not be found.");
     return this.reply(formatReceipt(delivered.temple, delivered.receipt), { parse_mode: "HTML" });

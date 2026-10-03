@@ -54,7 +54,7 @@ export const privacyPolicyPage = document("Privacy Policy", `
   <p><strong>When a user uses the <code>/query</code> feature, MandirDesk sends the Google Sheet ledger information and the user’s question to a configured AI provider so it can produce the requested answer.</strong> Sheet information is not sent to an AI provider for ordinary receipt entry, totals, settings, or receipt delivery.</p>
 
   <h2>Storage and security</h2>
-  <p>Application records are stored in the service database. Google OAuth credentials are stored separately in a restricted secrets vault. MandirDesk applies access controls intended to keep each Telegram group’s configuration and Google authorization isolated from other groups.</p>
+  <p>Application records are stored in the service database. Google OAuth refresh tokens are stored in a separate database collection as authenticated AES-256-GCM ciphertext; the encryption key is kept separately in the hosting provider’s protected environment settings. MandirDesk applies access controls intended to keep each Telegram group’s configuration and Google authorization isolated from other groups.</p>
 
   <h2>Retention and deletion</h2>
   <p>Information is retained while a group uses MandirDesk or as needed to operate and protect the service. A group administrator may request deletion of MandirDesk-held group data and revocation of its stored Google authorization. Files already created in the administrator’s Google Drive remain under that Google account’s control.</p>

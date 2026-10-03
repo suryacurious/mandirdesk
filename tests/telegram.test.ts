@@ -8,7 +8,7 @@ import { parseReceiptPayload, receiptPayload } from "../src/integrations/qr.js";
 import { staleConversationSkip } from "../src/telegram/callbacks.js";
 import { isReplacingFlowCommand } from "../src/telegram/index.js";
 import { datePickerKeyboard, isSingleEmail } from "../src/telegram/conversations.js";
-import { administratorInviteUrl, isAdministratorStatus, requireBotAdministrator } from "../src/telegram/group-access.js";
+import { AccessPolicy, administratorInviteUrl, isAdministratorStatus, requireAllowedAction, requireBotAdministrator } from "../src/telegram/group-access.js";
 import { fieldSettingsKeyboard, formatStatus, reorderSettingsKeyboard, reorderSettingsText, settingsKeyboard, statusKeyboard } from "../src/telegram/presentation.js";
 import type { Temple } from "../src/types/receipt.js";
 
@@ -72,6 +72,43 @@ test("Telegram administrator status and promotion link are explicit", () => {
   );
 });
 
+test("shared access policy allows only administrator reconnect while Google is locked", () => {
+  const policy = new AccessPolicy();
+  assert.equal(policy.allows("administrator", "google_reconnect", ["google_auth_required"]), true);
+  assert.equal(policy.allows("member", "google_reconnect", ["google_auth_required"]), false);
+  assert.equal(policy.allows("administrator", "use_bot", ["google_auth_required"]), false);
+  assert.equal(policy.allows("administrator", "google_reconnect", ["billing_required"]), false);
+  assert.equal(policy.allows("member", "use_bot", []), true);
+});
+
+test("Google lock middleware admits admin /reconnect and blocks members", async () => {
+  let continued = 0;
+  const replies: string[] = [];
+  const source = {
+    id: "temple", groupChatId: "-1001", name: "Temple", sheetId: "", ownerEmail: "admin@example.com",
+    schema: { version: 1, fields: [] }, createdAt: new Date(),
+  } satisfies Temple;
+  const deps = {
+    temples: { findByGroupChatId: async () => source },
+    googleTokens: { get: async () => undefined },
+    commandMenu: { syncLocked: async () => undefined },
+    conversations: { delete: async () => undefined },
+  } as unknown as BotDependencies;
+  const raw = context("group", 7);
+  Object.assign(raw, {
+    msg: { text: "/reconnect", message_id: 1 },
+    api: { getChatMember: async () => ({ status: "administrator" }) },
+    reply: async (text: string) => { replies.push(text); return {}; },
+  });
+  await requireAllowedAction(deps)(raw, async () => { continued += 1; });
+  assert.equal(continued, 1);
+
+  Object.assign(raw, { api: { getChatMember: async () => ({ status: "member" }) } });
+  await requireAllowedAction(deps)(raw, async () => { continued += 1; });
+  assert.equal(continued, 1);
+  assert.match(replies.at(-1) ?? "", /Ask your group administrator to run \/reconnect/);
+});
+
 test("help remains useful to every user before registration", async () => {
   const replies: string[] = [];
   const raw = context("group", 7);
@@ -100,6 +137,8 @@ test("new flow commands replace persisted conversations", () => {
   assert.equal(isReplacingFlowCommand("/adddetails", "mandirdesk_bot"), true);
   assert.equal(isReplacingFlowCommand("/addphoto@mandirdesk_bot", "mandirdesk_bot"), true);
   assert.equal(isReplacingFlowCommand("/register", "mandirdesk_bot"), true);
+  assert.equal(isReplacingFlowCommand("/reconnect", "mandirdesk_bot"), true);
+  assert.equal(isReplacingFlowCommand("/login", "mandirdesk_bot"), false);
   assert.equal(isReplacingFlowCommand("/query", "mandirdesk_bot"), true);
   assert.equal(isReplacingFlowCommand("/status", "mandirdesk_bot"), false);
   assert.equal(isReplacingFlowCommand("/adddetails@another_bot", "mandirdesk_bot"), false);
@@ -212,7 +251,7 @@ test("registered menu synchronization sets member and administrator chat scopes"
     { type: "chat_administrators", chat_id: -5518491624 },
   ]);
   assert.deepEqual(calls[0]?.commands.map(({ command }) => command), ["help", "adddetails", "addphoto", "status", "query"]);
-  assert.deepEqual(calls[1]?.commands.map(({ command }) => command), ["help", "adddetails", "addphoto", "status", "query", "settings"]);
+  assert.deepEqual(calls[1]?.commands.map(({ command }) => command), ["help", "adddetails", "addphoto", "status", "query", "settings", "disconnect"]);
 });
 
 test("legacy member command overrides are cleared so group scopes apply", async () => {

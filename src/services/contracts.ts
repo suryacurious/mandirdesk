@@ -48,11 +48,17 @@ export interface GroupMigration {
 }
 
 export interface Ledger {
-  createTempleLedger(templeName: string, ownerEmail: string, fields: ReceiptFieldDefinition[]): Promise<string>;
+  createTempleLedger(temple: Temple, fields: ReceiptFieldDefinition[]): Promise<{ sheetId: string; driveFolderId: string }>;
   appendReceiptIfAbsent(temple: Temple, receipt: Receipt): Promise<void>;
   markDelivered(temple: Temple, receiptCode: string): Promise<void>;
   synchronizeSchema(temple: Temple): Promise<void>;
   snapshot(temple: Temple): Promise<LedgerSnapshot>;
+}
+
+export interface GoogleTokenVault {
+  get(templeId: string): Promise<string | undefined>;
+  put(templeId: string, refreshToken: string): Promise<void>;
+  delete(templeId: string): Promise<void>;
 }
 
 export interface LedgerAnswerer { answer(question: string, snapshot: LedgerSnapshot): Promise<string> }

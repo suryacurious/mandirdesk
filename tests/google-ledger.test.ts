@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { GoogleLedger } from "../src/integrations/google-ledger.js";
+import { GoogleLedgerClient } from "../src/integrations/google-ledger.js";
 import { readConfig } from "../src/load-config.js";
 import { cloneSchema } from "../src/types/receipt-fields.js";
 import type { Receipt, Temple } from "../src/types/receipt.js";
@@ -60,7 +60,7 @@ test("Google ledger adds missing column metadata and follows it after columns mo
     },
   };
 
-  const ledger = new GoogleLedger(config.google, config.app.timezone);
+  const ledger = new GoogleLedgerClient(config.google, config.app.timezone, "token", async () => undefined);
   Object.defineProperty(ledger, "sheets", { value: fakeSheets });
   const temple: Temple = {
     id: "temple", groupChatId: "group", name: "Temple", sheetId: "sheet", ownerEmail: "owner@example.com",

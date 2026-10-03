@@ -21,7 +21,11 @@
       "serviceAccountEmail": "GOOGLE_SERVICE_ACCOUNT_EMAIL",
       "serviceAccountPrivateKey": "GOOGLE_SERVICE_ACCOUNT_PRIVATE_KEY",
       "delegatedUserEmail": "GOOGLE_DELEGATED_USER_EMAIL",
-      "driveFolderId": "GOOGLE_DRIVE_FOLDER_ID"
+      "driveFolderId": "GOOGLE_DRIVE_FOLDER_ID",
+      "redirectUri": "GOOGLE_REDIRECT_URI"
+    },
+    "vault": {
+      "encryptionKey": "GOOGLE_TOKEN_ENCRYPTION_KEY"
     },
     "gemini": {
       "apiKey": "GEMINI_API_KEY",

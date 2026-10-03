@@ -2,7 +2,8 @@ import { google } from "googleapis";
 import type { AppConfig } from "../types/config.js";
 import type { Ledger } from "../services/contracts.js";
 import type { LedgerSnapshot, Receipt, ReceiptFieldDefinition, Temple } from "../types/receipt.js";
-import { createGoogleAuth, type GoogleRefreshTokenStore } from "./google-auth.js";
+import { createGoogleAuth, isInvalidGoogleGrant } from "./google-auth.js";
+import type { GoogleTokenVault } from "../services/contracts.js";
 
 function columnName(index: number): string {
   let result = "";
@@ -26,7 +27,7 @@ interface ColumnBinding {
 
 type ColumnMap = Map<string, number>;
 
-export class GoogleLedger implements Ledger {
+export class GoogleLedgerClient {
   private readonly authSession;
   private readonly sheets;
   private readonly drive;
@@ -34,20 +35,34 @@ export class GoogleLedger implements Ledger {
   constructor(
     private readonly config: AppConfig["google"],
     private readonly timezone: string,
-    refreshTokens?: GoogleRefreshTokenStore,
+    refreshToken: string,
+    onRotate: (refreshToken: string) => Promise<void>,
   ) {
-    this.authSession = createGoogleAuth(config, refreshTokens);
-    this.sheets = google.sheets({ version: "v4", auth: this.authSession.client });
-    this.drive = google.drive({ version: "v3", auth: this.authSession.client });
+    const auth = createGoogleAuth(config, refreshToken, onRotate);
+    this.authSession = { ready: async () => undefined };
+    this.sheets = google.sheets({ version: "v4", auth });
+    this.drive = google.drive({ version: "v3", auth });
   }
 
-  async createTempleLedger(templeName: string, ownerEmail: string, fields: ReceiptFieldDefinition[]): Promise<string> {
+  async createTempleLedger(templeName: string, fields: ReceiptFieldDefinition[]): Promise<{ sheetId: string; driveFolderId: string }> {
     await this.authSession.ready();
+    const existingFolders = await this.drive.files.list({
+      q: "mimeType='application/vnd.google-apps.folder' and name='MandirDesk' and trashed=false",
+      spaces: "drive", fields: "files(id)", pageSize: 1,
+    });
+    let driveFolderId = existingFolders.data.files?.[0]?.id ?? undefined;
+    if (!driveFolderId) {
+      const folder = await this.drive.files.create({
+        requestBody: { name: "MandirDesk", mimeType: "application/vnd.google-apps.folder" }, fields: "id",
+      });
+      driveFolderId = folder.data.id ?? undefined;
+    }
+    if (!driveFolderId) throw new Error("Google did not return a folder ID");
     const response = await this.drive.files.create({
       requestBody: {
         name: `${templeName} — MandirDesk Ledger`,
         mimeType: "application/vnd.google-apps.spreadsheet",
-        parents: [this.config.driveFolderId],
+        parents: [driveFolderId],
       },
       fields: "id",
     });
@@ -55,12 +70,7 @@ export class GoogleLedger implements Ledger {
     if (!sheetId) throw new Error("Google did not return a spreadsheet ID");
     await this.configureSpreadsheet(sheetId);
     await this.initialize(sheetId, fields);
-    await this.drive.permissions.create({
-      fileId: sheetId,
-      sendNotificationEmail: true,
-      requestBody: { type: "user", role: "writer", emailAddress: ownerEmail },
-    });
-    return sheetId;
+    return { sheetId, driveFolderId };
   }
 
   private async configureSpreadsheet(sheetId: string): Promise<void> {
@@ -387,5 +397,38 @@ export class GoogleLedger implements Ledger {
       typeof value === "number" || typeof value === "string" ? value : String(value ?? ""),
     ));
     return { rows };
+  }
+}
+
+export class GoogleLedger implements Ledger {
+  constructor(
+    private readonly config: AppConfig["google"],
+    private readonly timezone: string,
+    private readonly tokens: GoogleTokenVault,
+  ) {}
+
+  async createTempleLedger(temple: Temple, fields: ReceiptFieldDefinition[]): Promise<{ sheetId: string; driveFolderId: string }> {
+    return this.run(temple, (client) => client.createTempleLedger(temple.name, fields));
+  }
+  appendReceiptIfAbsent(temple: Temple, receipt: Receipt): Promise<void> { return this.run(temple, (client) => client.appendReceiptIfAbsent(temple, receipt)); }
+  markDelivered(temple: Temple, receiptCode: string): Promise<void> { return this.run(temple, (client) => client.markDelivered(temple, receiptCode)); }
+  synchronizeSchema(temple: Temple): Promise<void> { return this.run(temple, (client) => client.synchronizeSchema(temple)); }
+  snapshot(temple: Temple): Promise<LedgerSnapshot> { return this.run(temple, (client) => client.snapshot(temple)); }
+
+  private async run<T>(temple: Temple, action: (client: GoogleLedgerClient) => Promise<T>): Promise<T> {
+    try {
+      const refreshToken = await this.tokens.get(temple.id);
+      if (!refreshToken) throw new Error("GOOGLE_AUTH_REQUIRED");
+      const client = new GoogleLedgerClient(
+        this.config, this.timezone, refreshToken, (rotated) => this.tokens.put(temple.id, rotated),
+      );
+      return await action(client);
+    }
+    catch (error) {
+      if (isInvalidGoogleGrant(error)) {
+        await this.tokens.delete(temple.id).catch(() => undefined);
+      }
+      throw error;
+    }
   }
 }

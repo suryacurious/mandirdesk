@@ -13,6 +13,14 @@ export function commands(deps: BotDependencies): Composer<AppContext> {
     const view = BotContext.from(ctx, deps);
     return view instanceof GroupContext ? view.register() : undefined;
   });
+  composer.command("reconnect", (ctx) => {
+    const view = BotContext.from(ctx, deps);
+    return view instanceof GroupContext ? view.reconnect() : undefined;
+  });
+  composer.command("disconnect", (ctx) => {
+    const view = BotContext.from(ctx, deps);
+    return view instanceof GroupContext ? view.disconnect() : undefined;
+  });
   composer.command("adddetails", (ctx) => {
     const view = BotContext.from(ctx, deps);
     return view instanceof GroupContext ? view.addDetails() : undefined;

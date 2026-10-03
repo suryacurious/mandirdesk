@@ -19,7 +19,8 @@
         "receipts": "receipts",
         "conversations": "conversationStates",
         "views": "receiptViews",
-        "registrations": "registrationReservations"
+        "registrations": "registrationReservations",
+        "googleTokens": "googleTokenVault"
       }
     },
     "google": {
@@ -31,10 +32,12 @@
       "serviceAccountPrivateKey": "",
       "delegatedUserEmail": "",
       "driveFolderId": "",
-      "redirectUri": "http://localhost:53682/oauth2callback",
+      "redirectUri": "",
       "scopes": [
+        "openid",
+        "email",
         "https://www.googleapis.com/auth/spreadsheets",
-        "https://www.googleapis.com/auth/drive"
+        "https://www.googleapis.com/auth/drive.file"
       ],
       "tabs": {
         "receipts": "Receipts",
@@ -49,6 +52,9 @@
       "metadataColumns": {
         "addedBy": 11
       }
+    },
+    "vault": {
+      "encryptionKey": ""
     },
     "gemini": {
       "apiKey": "",

@@ -3,7 +3,7 @@ import { stdin, stdout } from "node:process";
 import { createInterface } from "node:readline/promises";
 import { readConfig } from "../../src/load-config.js";
 
-type VariableGroup = "app" | "telegram" | "mongo" | "google" | "gemini" | "openrouter";
+type VariableGroup = "app" | "telegram" | "mongo" | "google" | "vault" | "gemini" | "openrouter";
 
 interface VercelVariable {
   group: VariableGroup;
@@ -21,11 +21,13 @@ const variables: VercelVariable[] = [
   { group: "telegram", name: "TELEGRAM_REQUIRE_BOT_ADMIN", value: String(config.telegram.requireBotAdmin), secret: false },
   { group: "mongo", name: "MONGODB_URI", value: config.mongo.uri, secret: true },
   { group: "mongo", name: "MONGODB_DATABASE", value: config.mongo.databaseName, secret: false },
+  { group: "vault", name: "GOOGLE_TOKEN_ENCRYPTION_KEY", value: config.vault.encryptionKey, secret: true },
   { group: "google", name: "GOOGLE_AUTH_MODE", value: config.google.authMode, secret: false },
   { group: "google", name: "GOOGLE_DRIVE_FOLDER_ID", value: config.google.driveFolderId, secret: true },
   ...(config.google.authMode === "oauth" ? [
     { group: "google" as const, name: "GOOGLE_CLIENT_ID", value: config.google.clientId, secret: true },
     { group: "google" as const, name: "GOOGLE_CLIENT_SECRET", value: config.google.clientSecret, secret: true },
+    { group: "google" as const, name: "GOOGLE_REDIRECT_URI", value: config.google.redirectUri, secret: false },
     { group: "google" as const, name: "GOOGLE_REFRESH_TOKEN", value: config.google.refreshToken, secret: true },
   ] : [
     { group: "google" as const, name: "GOOGLE_SERVICE_ACCOUNT_EMAIL", value: config.google.serviceAccountEmail, secret: false },
@@ -68,6 +70,7 @@ const choices: Array<{ key: string; group: VariableGroup | "all"; label: string 
   { key: "5", group: "gemini", label: "Gemini OCR" },
   { key: "6", group: "openrouter", label: "OpenRouter fallback" },
   { key: "7", group: "app", label: "App" },
+  { key: "8", group: "vault", label: "Encrypted Google token vault" },
 ];
 const terminal = createInterface({ input: stdin, output: stdout });
 
@@ -76,7 +79,7 @@ try {
   for (const choice of choices) console.log(`  ${choice.key}. ${choice.label}`);
   const answer = (await terminal.question("Selection: ")).trim().toLowerCase();
   const choice = choices.find((item) => item.key === answer || item.group === answer);
-  if (!choice) throw new Error("Choose 1-7 or enter a group name");
+  if (!choice) throw new Error("Choose 1-8 or enter a group name");
 
   const selected = choice.group === "all" ? variables : variables.filter((item) => item.group === choice.group);
   const missing = selected.filter((item) => item.value.trim() === "").map((item) => item.name);

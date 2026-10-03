@@ -5,7 +5,6 @@ import { loadConfig } from "../src/load-config.js";
 import { MongoDatabase } from "../src/storage/mongo.js";
 
 const config = loadConfig();
-const database = new MongoDatabase(config.mongo);
 
 function hasValidHealthSecret(request: IncomingMessage): boolean {
   const supplied = request.headers["x-mandirdesk-health-secret"];
@@ -16,6 +15,7 @@ function hasValidHealthSecret(request: IncomingMessage): boolean {
 }
 
 export default async function handler(request: IncomingMessage, response: ServerResponse): Promise<void> {
+  const database = new MongoDatabase(config.mongo);
   try {
     await database.ping();
     const url = new URL(request.url ?? "/", config.app.baseUrl);
@@ -36,5 +36,7 @@ export default async function handler(request: IncomingMessage, response: Server
     console.error("Health check failed:", error instanceof Error ? error.message : "Unknown error");
     response.writeHead(503, { "Content-Type": "application/json" });
     response.end(JSON.stringify({ ok: false }));
+  } finally {
+    await database.close().catch(() => undefined);
   }
 }

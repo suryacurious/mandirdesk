@@ -5,10 +5,6 @@ import { createApplication } from "../services/container.js";
 import { createBot } from "../telegram/index.js";
 
 const config = loadConfig();
-const app = createApplication(config);
-const bot = createBot(app.deps);
-const serveWebhook = webhookCallback(bot, "http", { timeoutMilliseconds: 290_000 });
-let indexes: Promise<void> | undefined;
 
 export default async function handler(request: IncomingMessage, response: ServerResponse): Promise<void> {
   if (request.method !== "POST") {
@@ -21,9 +17,11 @@ export default async function handler(request: IncomingMessage, response: Server
     response.end();
     return;
   }
-  indexes ??= app.database.ensureIndexes();
+  const app = createApplication(config);
+  const bot = createBot(app.deps);
+  const serveWebhook = webhookCallback(bot, "http", { timeoutMilliseconds: 290_000 });
   try {
-    await indexes;
+    await app.database.ensureIndexes();
     await serveWebhook(request, response);
   } catch (error) {
     // Never let framework error objects reach the platform logger: grammY's
@@ -31,5 +29,7 @@ export default async function handler(request: IncomingMessage, response: Server
     console.error("Telegram webhook failed", error instanceof Error ? error.message : "unknown error");
     if (!response.headersSent) response.writeHead(500);
     if (!response.writableEnded) response.end();
+  } finally {
+    await app.database.close().catch(() => undefined);
   }
 }

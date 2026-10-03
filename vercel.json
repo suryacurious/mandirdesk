@@ -12,6 +12,10 @@
     },
     "api/home.ts": {
       "includeFiles": "config/**"
+    },
+    "api/google-oauth.ts": {
+      "maxDuration": 60,
+      "includeFiles": "config/**"
     }
   },
   "rewrites": [

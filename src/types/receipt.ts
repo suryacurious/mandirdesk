@@ -21,6 +21,7 @@ export interface Temple {
   groupChatId: string;
   name: string;
   sheetId: string;
+  driveFolderId?: string;
   ownerEmail: string;
   schema: ReceiptSchema;
   createdAt: Date;

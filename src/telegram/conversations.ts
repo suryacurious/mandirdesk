@@ -3,7 +3,7 @@ import { createConversation, type Conversation, type ConversationFlavor } from "
 import type { BotDependencies } from "./dependencies.js";
 import type { ReceiptFieldDefinition, ReceiptFieldValue } from "../types/receipt.js";
 import { activeFields, normalizeFieldValue } from "../types/receipt-fields.js";
-import { draftKeyboard, escapeHtml, formatDraft, queryAnswerForTelegram } from "./presentation.js";
+import { draftKeyboard, escapeHtml, formatDraft, googleAuthorizationKeyboard, queryAnswerForTelegram } from "./presentation.js";
 import { SchemaInputError } from "../services/mandirdesk.js";
 
 type ConversationContext = Context;
@@ -244,11 +244,11 @@ function registrationConversation(deps: BotDependencies) {
       temple = await conversation.external(() => deps.templeService.register(String(ctx.chat?.id ?? ""), String(ctx.from?.id ?? ""), name, email));
     } catch (error) {
       console.error("Temple registration failed", error instanceof Error ? error.message : "unknown error");
-      await ctx.reply("Registration failed while creating or sharing the ledger. Run /register to retry.");
+      await ctx.reply("Registration failed while saving the group. Run /register to retry.");
       return;
     }
     try {
-      await conversation.external(() => deps.commandMenu.syncTemple(temple.groupChatId));
+      await conversation.external(() => deps.commandMenu.syncLocked(temple.groupChatId));
       await conversation.external(async () => {
         const administrators = await ctx.api.getChatAdministrators(ctx.chat?.id ?? 0);
         await Promise.all(administrators.map((member) =>
@@ -259,7 +259,12 @@ function registrationConversation(deps: BotDependencies) {
     } catch (error) {
       console.error("Telegram command menu sync failed", error instanceof Error ? error.message : "unknown error");
     }
-    await ctx.reply(`✅ ${temple.name} is registered.\n\nThe ledger was created and shared with ${email}.\n\nIf Telegram still shows the old command list, run /help once to refresh it.`);
+    const authorizationUrl = await conversation.external(() =>
+      deps.googleLogin.authorizationUrl(temple, String(ctx.from?.id ?? "")),
+    );
+    await ctx.reply(`✅ ${temple.name} is registered for ${email}.\n\nAuthorize that exact Google account to create the ledger.`, {
+      reply_markup: googleAuthorizationKeyboard(authorizationUrl),
+    });
   };
 }
 

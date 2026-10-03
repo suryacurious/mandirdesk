@@ -26,11 +26,12 @@ class SequenceIdentifier implements Identifier {
 }
 
 class FakeLedger implements Ledger {
+  createCount = 0;
   appendCount = 0;
   lastReceipt: Receipt | undefined;
   deliveredCount = 0;
   schemaSyncCount = 0;
-  async createTempleLedger(): Promise<string> { return "sheet-1"; }
+  async createTempleLedger(): Promise<{ sheetId: string; driveFolderId: string }> { this.createCount += 1; return { sheetId: "sheet-1", driveFolderId: "folder-1" }; }
   async appendReceiptIfAbsent(_temple: Temple, receipt: Receipt): Promise<void> { this.appendCount += 1; this.lastReceipt = receipt; }
   async markDelivered(): Promise<void> { this.deliveredCount += 1; }
   async synchronizeSchema(): Promise<void> { this.schemaSyncCount += 1; }
@@ -62,6 +63,21 @@ test("registration reservation prevents concurrent duplicate registration", asyn
   assert.equal(results.filter((result) => result.status === "fulfilled").length, 1);
   assert.equal(results.filter((result) => result.status === "rejected").length, 1);
   assert.equal((await temples.list()).length, 1);
+});
+
+test("Google reconnection reuses an existing ledger instead of creating another Sheet", async () => {
+  const temples = new MemoryTempleRepository();
+  const registrations = new MemoryRegistrationRepository();
+  const ledger = new FakeLedger();
+  const service = new TempleService(config, temples, registrations, ledger, new SequenceIdentifier(), clock());
+  const existing = temple();
+  existing.driveFolderId = "folder-existing";
+  await temples.create(existing);
+
+  const completed = await service.completeGoogleSetup(existing);
+  assert.equal(ledger.createCount, 0);
+  assert.equal(completed.sheetId, "sheet-1");
+  assert.equal(completed.driveFolderId, "folder-existing");
 });
 
 test("draft replacement and schema snapshots persist without expiry", async () => {

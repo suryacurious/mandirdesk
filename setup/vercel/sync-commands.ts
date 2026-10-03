@@ -15,7 +15,9 @@ try {
   let inaccessible = 0;
   for (const temple of await application.deps.temples.list()) {
     try {
-      await commandMenu.syncTemple(temple.groupChatId);
+      const connected = temple.sheetId && await application.deps.googleTokens.get(temple.id);
+      if (connected) await commandMenu.syncTemple(temple.groupChatId);
+      else await commandMenu.syncLocked(temple.groupChatId);
       const administrators = await api.getChatAdministrators(Number(temple.groupChatId));
       await Promise.all(administrators.map((member) =>
         commandMenu.clearMemberOverride(temple.groupChatId, String(member.user.id)),
