@@ -55,17 +55,19 @@ const page = `<!doctype html>
       }
       main {
         width: min(70rem, 100%);
-        padding: clamp(2rem, 6vw, 5rem) clamp(1.25rem, 5vw, 4rem);
+        min-height: 100svh;
+        padding: clamp(1rem, 3vh, 2rem) clamp(1.25rem, 5vw, 4rem);
         display: grid;
         grid-template-columns: minmax(15rem, .82fr) minmax(20rem, 1.18fr);
         align-items: center;
-        gap: clamp(2rem, 7vw, 6rem);
+        gap: clamp(1.5rem, 6vw, 5rem);
       }
       .mark {
         position: relative;
         display: grid;
         place-items: center;
         aspect-ratio: 1;
+        max-height: min(68svh, 34rem);
         border-radius: 2.5rem;
         background: rgba(255, 255, 255, .62);
         border: 1px solid rgba(7, 92, 97, .1);
@@ -102,7 +104,7 @@ const page = `<!doctype html>
       }
       .lead {
         max-width: 38rem;
-        margin: 1.6rem 0 0;
+        margin: clamp(.8rem, 2vh, 1.4rem) 0 0;
         color: var(--muted);
         font-size: clamp(1.05rem, 2vw, 1.3rem);
       }
@@ -110,7 +112,7 @@ const page = `<!doctype html>
         display: flex;
         flex-wrap: wrap;
         gap: .65rem;
-        margin: 1.8rem 0 2.1rem;
+        margin: clamp(.8rem, 2vh, 1.4rem) 0 clamp(1rem, 2.5vh, 1.7rem);
         padding: 0;
         list-style: none;
       }
@@ -144,11 +146,36 @@ const page = `<!doctype html>
       .telegram:focus-visible { outline: 3px solid var(--saffron); outline-offset: 4px; }
       .telegram svg { width: 1.2rem; height: 1.2rem; fill: currentColor; }
       .handle { margin: .9rem 0 0; color: var(--muted); font-size: .84rem; }
+      footer { margin-top: clamp(.65rem, 1.5vh, 1rem); display: flex; gap: 1rem; flex-wrap: wrap; }
+      footer a { color: var(--teal); font-size: .82rem; font-weight: 700; }
       @media (max-width: 760px) {
-        main { grid-template-columns: 1fr; text-align: center; }
-        .mark { width: min(19rem, 78vw); margin: 0 auto; border-radius: 2rem; }
+        main {
+          min-height: 100svh;
+          grid-template-columns: 1fr;
+          grid-template-rows: auto auto;
+          align-content: center;
+          gap: clamp(.65rem, 2vh, 1rem);
+          padding-top: max(.65rem, env(safe-area-inset-top));
+          padding-bottom: max(.65rem, env(safe-area-inset-bottom));
+          text-align: center;
+        }
+        .mark { width: min(12.5rem, 46vw, 24svh); margin: 0 auto; border-radius: 1.4rem; }
+        .eyebrow { margin-bottom: .35rem; }
+        h1 { font-size: clamp(2rem, 9vw, 3rem); }
+        .lead { margin-top: .65rem; font-size: clamp(.92rem, 3.8vw, 1.05rem); line-height: 1.45; }
+        .features { margin: .65rem 0 .8rem; gap: .4rem; }
+        .features li { padding: .3rem .58rem; font-size: .76rem; }
+        .telegram { padding: .7rem .9rem .7rem 1rem; }
+        .handle { margin-top: .45rem; }
+        footer { margin-top: .5rem; justify-content: center; }
         h1, .lead { margin-left: auto; margin-right: auto; }
         .features { justify-content: center; }
+      }
+      @media (max-height: 650px) {
+        .mark { width: min(9rem, 32vw, 19svh); }
+        .lead { font-size: .9rem; }
+        .features { margin: .45rem 0 .55rem; }
+        .handle { display: none; }
       }
       @media (prefers-reduced-motion: reduce) { .telegram { transition: none; } }
     </style>
@@ -170,6 +197,7 @@ const page = `<!doctype html>
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21.7 3.3a1 1 0 0 0-1-.17L2.8 10.04a1 1 0 0 0 .08 1.9l4.38 1.36 1.7 5.27a1 1 0 0 0 1.7.36l2.4-2.67 4.6 3.38a1 1 0 0 0 1.56-.6L22 4.25a1 1 0 0 0-.3-.95ZM9.65 13.7l-.43 2.85-.88-2.72 7.94-5.12-6.63 4.99Z"/></svg>
         </a>
         <p class="handle">Continue with ${botLabel}</p>
+        <footer><a href="/privacy-policy">Privacy Policy</a><a href="/terms">Terms of Service</a></footer>
       </section>
     </main>
   </body>
@@ -183,4 +211,3 @@ export default function handler(_request: IncomingMessage, response: ServerRespo
   });
   response.end(page);
 }
-

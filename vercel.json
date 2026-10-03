@@ -14,5 +14,9 @@
       "includeFiles": "config/**"
     }
   },
-  "rewrites": [{ "source": "/", "destination": "/api/home" }]
+  "rewrites": [
+    { "source": "/", "destination": "/api/home" },
+    { "source": "/privacy-policy", "destination": "/api/privacy-policy" },
+    { "source": "/terms", "destination": "/api/terms" }
+  ]
 }
