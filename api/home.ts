@@ -144,6 +144,8 @@ const page = `<!doctype html>
       .telegram:focus-visible { outline: 3px solid var(--saffron); outline-offset: 4px; }
       .telegram svg { width: 1.2rem; height: 1.2rem; fill: currentColor; }
       .handle { margin: .9rem 0 0; color: var(--muted); font-size: .84rem; }
+      footer { margin-top: 1.4rem; display: flex; gap: 1rem; flex-wrap: wrap; }
+      footer a { color: var(--teal); font-size: .82rem; font-weight: 700; }
       @media (max-width: 760px) {
         main { grid-template-columns: 1fr; text-align: center; }
         .mark { width: min(19rem, 78vw); margin: 0 auto; border-radius: 2rem; }
@@ -170,6 +172,7 @@ const page = `<!doctype html>
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21.7 3.3a1 1 0 0 0-1-.17L2.8 10.04a1 1 0 0 0 .08 1.9l4.38 1.36 1.7 5.27a1 1 0 0 0 1.7.36l2.4-2.67 4.6 3.38a1 1 0 0 0 1.56-.6L22 4.25a1 1 0 0 0-.3-.95ZM9.65 13.7l-.43 2.85-.88-2.72 7.94-5.12-6.63 4.99Z"/></svg>
         </a>
         <p class="handle">Continue with ${botLabel}</p>
+        <footer><a href="/privacy-policy">Privacy Policy</a><a href="/terms">Terms of Service</a></footer>
       </section>
     </main>
   </body>
@@ -183,4 +186,3 @@ export default function handler(_request: IncomingMessage, response: ServerRespo
   });
   response.end(page);
 }
-
