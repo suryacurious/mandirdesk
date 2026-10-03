@@ -87,6 +87,12 @@ test("Google reconnect binds the authorization code to a fresh PKCE verifier", a
 
   const state = stateFrom(service, source);
   assert.equal(authorizeOptions.code_challenge_method, "S256");
+  assert.deepEqual(authorizeOptions.scope, [
+    "openid",
+    "email",
+    "https://www.googleapis.com/auth/drive.file",
+  ]);
+  assert.equal(authorizeOptions.include_granted_scopes, undefined);
   assert.doesNotMatch(state, /temple-login|-1001/);
   await service.complete("authorization-code", state);
   assert.equal(exchangeOptions.code, "authorization-code");

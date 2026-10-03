@@ -34,7 +34,7 @@ export class GoogleLoginService {
     const codeChallenge = createHash("sha256").update(codeVerifier).digest("base64url");
     const state = this.seal({ templeId: temple.id, groupChatId: temple.groupChatId, userId, expiresAt: Date.now() + 10 * 60_000, codeVerifier });
     return this.oauthFactory().generateAuthUrl({
-      access_type: "offline", prompt: "consent", include_granted_scopes: true,
+      access_type: "offline", prompt: "consent",
       scope: this.config.google.scopes, login_hint: temple.ownerEmail, state,
       code_challenge: codeChallenge, code_challenge_method: "S256",
     });
