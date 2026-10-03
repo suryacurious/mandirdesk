@@ -2,6 +2,7 @@ import type { IncomingMessage, ServerResponse } from "node:http";
 import { Api } from "grammy";
 import { loadConfig } from "../src/load-config.js";
 import { createApplication } from "../src/services/container.js";
+import { commandPanelKeyboard, commandPanelText } from "../src/telegram/presentation.js";
 
 const config = loadConfig();
 
@@ -18,8 +19,12 @@ export default async function handler(request: IncomingMessage, response: Server
       const state = url.searchParams.get("state");
       if (!code || !state) throw new Error("Google did not return a valid authorization response");
       const temple = await app.deps.googleLogin.complete(code, state);
-      await app.deps.commandMenu.syncTemple(temple.groupChatId).catch(() => undefined);
-      await telegram.sendMessage(temple.groupChatId, `✅ Google authorization completed for ${temple.ownerEmail}. MandirDesk is ready.`).catch(() => undefined);
+      await app.deps.commandMenu.syncGroup(temple.groupChatId).catch(() => undefined);
+      await telegram.sendMessage(
+        temple.groupChatId,
+        `✅ Google authorization completed for ${temple.ownerEmail}.\n\n${commandPanelText("connected", true)}`,
+        { reply_markup: commandPanelKeyboard("connected", true)! },
+      ).catch(() => undefined);
       response.writeHead(200, { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" });
       response.end(page("Authorization complete", "MandirDesk can now access this group’s ledger."));
   } catch (error) {

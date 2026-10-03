@@ -2,14 +2,14 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import type { BotDependencies } from "../src/telegram/dependencies.js";
 import { BotContext, GroupContext, PrivateContext, type AppContext } from "../src/telegram/context.js";
-import { REGISTERED_PUBLIC_COMMANDS, TelegramCommandMenu } from "../src/telegram/menus.js";
+import { STABLE_GROUP_COMMANDS, TelegramCommandMenu } from "../src/telegram/menus.js";
 import type { ReceiptDraft } from "../src/types/receipt.js";
 import { parseReceiptPayload, receiptPayload } from "../src/integrations/qr.js";
 import { staleConversationSkip } from "../src/telegram/callbacks.js";
 import { groupAdmissionMessage, isReplacingFlowCommand } from "../src/telegram/index.js";
 import { datePickerKeyboard, isSingleEmail } from "../src/telegram/conversations.js";
 import { AccessPolicy, isAdministratorStatus, requireAllowedAction } from "../src/telegram/group-access.js";
-import { fieldSettingsKeyboard, formatStatus, reorderSettingsKeyboard, reorderSettingsText, settingsKeyboard, statusKeyboard } from "../src/telegram/presentation.js";
+import { commandPanelKeyboard, fieldSettingsKeyboard, formatStatus, reorderSettingsKeyboard, reorderSettingsText, settingsKeyboard, statusKeyboard } from "../src/telegram/presentation.js";
 import type { Temple } from "../src/types/receipt.js";
 
 const dependencies = {} as BotDependencies;
@@ -48,6 +48,7 @@ test("shared access policy allows only administrator reconnect while Google is l
   const policy = new AccessPolicy();
   assert.equal(policy.allows("administrator", "google_reconnect", ["google_auth_required"]), true);
   assert.equal(policy.allows("member", "google_reconnect", ["google_auth_required"]), false);
+  assert.equal(policy.allows("member", "show_help", ["google_auth_required"]), true);
   assert.equal(policy.allows("administrator", "use_bot", ["google_auth_required"]), false);
   assert.equal(policy.allows("administrator", "google_reconnect", ["billing_required"]), false);
   assert.equal(policy.allows("member", "use_bot", []), true);
@@ -63,7 +64,7 @@ test("Google lock middleware admits admin /reconnect and blocks members", async 
   const deps = {
     temples: { findByGroupChatId: async () => source },
     googleTokens: { get: async () => undefined },
-    commandMenu: { syncLocked: async () => undefined },
+    commandMenu: { syncGroup: async () => undefined },
     conversations: { delete: async () => undefined },
   } as unknown as BotDependencies;
   const raw = context("group", 7);
@@ -86,7 +87,7 @@ test("unregistered group commands replace stale Telegram menu scopes", async () 
   let continued = 0;
   const deps = {
     temples: { findByGroupChatId: async () => undefined },
-    commandMenu: { syncUnregistered: async (groupChatId: string) => { synchronized = groupChatId; } },
+    commandMenu: { syncGroup: async (groupChatId: string) => { synchronized = groupChatId; } },
   } as unknown as BotDependencies;
   const raw = context("group", 7);
   Object.assign(raw, { msg: { text: "/help", message_id: 1 } });
@@ -101,12 +102,10 @@ test("help remains useful to every user before registration", async () => {
   raw.reply = async (text: string) => { replies.push(text); return {} as never; };
   const deps = {
     templeService: { findByGroup: async () => undefined },
-    commandMenu: { clearMemberOverride: async () => undefined, syncTemple: async () => undefined },
+    commandMenu: { clearMemberOverride: async () => undefined, syncGroup: async () => undefined },
   } as unknown as BotDependencies;
   await (BotContext.from(raw, deps) as GroupContext).help();
-  assert.match(replies[0] ?? "", /records temple receipts/);
-  assert.match(replies[0] ?? "", /\/help/);
-  assert.doesNotMatch(replies[0] ?? "", /Use \/register/);
+  assert.match(replies[0] ?? "", /Ask a group administrator/);
 });
 
 test("receipt deep links preserve identifiers containing underscores", () => {
@@ -215,15 +214,22 @@ test("completed conversation Skip callbacks are recognized for keyboard cleanup"
   assert.doesNotMatch("field_choice:paymentMode:0", staleConversationSkip);
 });
 
-test("registered menus expose only the agreed group commands", () => {
-  assert.deepEqual(REGISTERED_PUBLIC_COMMANDS.map(({ command }) => command), ["help", "adddetails", "addphoto", "status", "query"]);
-  const commands: readonly string[] = REGISTERED_PUBLIC_COMMANDS.map(({ command }) => command);
-  assert.equal(commands.includes("cancel"), false);
-  assert.equal(commands.includes("addquick"), false);
-  assert.equal(commands.includes("start"), false);
+test("slash menu stays stable while the live command panel follows state and role", () => {
+  const callbacks = (keyboard: ReturnType<typeof commandPanelKeyboard>) => keyboard?.inline_keyboard.flat()
+    .map((button) => "callback_data" in button ? button.callback_data : undefined);
+  assert.deepEqual(STABLE_GROUP_COMMANDS.map(({ command }) => command), ["help"]);
+  assert.equal(commandPanelKeyboard("unregistered", false), undefined);
+  assert.deepEqual(callbacks(commandPanelKeyboard("unregistered", true)), ["menu:register"]);
+  assert.deepEqual(callbacks(commandPanelKeyboard("locked", true)), ["menu:reconnect"]);
+  assert.deepEqual(callbacks(commandPanelKeyboard("connected", false)), [
+    "menu:adddetails", "menu:addphoto", "menu:status", "menu:query",
+  ]);
+  assert.deepEqual(callbacks(commandPanelKeyboard("connected", true)), [
+    "menu:adddetails", "menu:addphoto", "menu:status", "menu:query", "menu:settings", "menu:disconnect",
+  ]);
 });
 
-test("registered menu synchronization sets member and administrator chat scopes", async () => {
+test("group menu synchronization pins both Telegram scopes to help", async () => {
   const calls: Array<{ commands: readonly { command: string }[]; scope: { type: string; chat_id?: number } }> = [];
   const api = {
     setMyCommands: async (commands: readonly { command: string }[], options: { scope: { type: string; chat_id?: number } }) => {
@@ -231,27 +237,13 @@ test("registered menu synchronization sets member and administrator chat scopes"
       return true;
     },
   };
-  await new TelegramCommandMenu(api as never).syncTemple("-5518491624");
+  await new TelegramCommandMenu(api as never).syncGroup("-5518491624");
   assert.deepEqual(calls.map(({ scope }) => scope), [
     { type: "chat", chat_id: -5518491624 },
     { type: "chat_administrators", chat_id: -5518491624 },
   ]);
-  assert.deepEqual(calls[0]?.commands.map(({ command }) => command), ["help", "adddetails", "addphoto", "status", "query"]);
-  assert.deepEqual(calls[1]?.commands.map(({ command }) => command), ["help", "adddetails", "addphoto", "status", "query", "settings", "disconnect"]);
-});
-
-test("unregistered menu overrides stale chat scopes with only help and admin register", async () => {
-  const calls: Array<{ commands: string[]; scope: string }> = [];
-  const api = {
-    setMyCommands: async (commands: Array<{ command: string }>, options: { scope: { type: string } }) => {
-      calls.push({ commands: commands.map((item) => item.command), scope: options.scope.type });
-    },
-  };
-  await new TelegramCommandMenu(api as never).syncUnregistered("-5518491624");
-  assert.deepEqual(calls, [
-    { commands: ["help"], scope: "chat" },
-    { commands: ["help", "register"], scope: "chat_administrators" },
-  ]);
+  assert.deepEqual(calls[0]?.commands.map(({ command }) => command), ["help"]);
+  assert.deepEqual(calls[1]?.commands.map(({ command }) => command), ["help"]);
 });
 
 test("legacy member command overrides are cleared so group scopes apply", async () => {

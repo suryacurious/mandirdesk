@@ -248,7 +248,7 @@ function registrationConversation(deps: BotDependencies) {
       return;
     }
     try {
-      await conversation.external(() => deps.commandMenu.syncLocked(temple.groupChatId));
+      await conversation.external(() => deps.commandMenu.syncGroup(temple.groupChatId));
       await conversation.external(async () => {
         const administrators = await ctx.api.getChatAdministrators(ctx.chat?.id ?? 0);
         await Promise.all(administrators.map((member) =>

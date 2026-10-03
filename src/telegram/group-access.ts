@@ -12,11 +12,12 @@ export function isAdministratorStatus(status: string): boolean {
 }
 
 export type AccessRole = "administrator" | "member";
-export type AccessAction = "google_reconnect" | "use_bot";
+export type AccessAction = "google_reconnect" | "show_help" | "use_bot";
 export type AccessLock = "google_auth_required" | "billing_required";
 
 export class AccessPolicy {
   allows(role: AccessRole, action: AccessAction, locks: readonly AccessLock[]): boolean {
+    if (action === "show_help") return true;
     if (locks.includes("billing_required")) return false;
     if (locks.includes("google_auth_required")) return role === "administrator" && action === "google_reconnect";
     return true;
@@ -31,7 +32,7 @@ export function requireAllowedAction(deps: BotDependencies, policy = new AccessP
     if (!temple) {
       const isCommand = ctx.msg?.text?.trim().startsWith("/") ?? false;
       if (isCommand || ctx.callbackQuery) {
-        await deps.commandMenu.syncUnregistered(String(ctx.chat.id)).catch(() => undefined);
+        await deps.commandMenu.syncGroup(String(ctx.chat.id)).catch(() => undefined);
       }
       await next();
       return;
@@ -55,10 +56,15 @@ export function requireAllowedAction(deps: BotDependencies, policy = new AccessP
       if (isAdministratorStatus(member.status)) role = "administrator";
     } catch { /* Fail closed as a normal member. */ }
     const command = ctx.msg?.text?.trim().split(/\s+/, 1)[0]?.toLowerCase() ?? "";
-    const action: AccessAction = command === "/reconnect" || command.startsWith("/reconnect@") ? "google_reconnect" : "use_bot";
+    const callback = ctx.callbackQuery?.data ?? "";
+    const action: AccessAction = command === "/help" || command.startsWith("/help@")
+      ? "show_help"
+      : command === "/reconnect" || command.startsWith("/reconnect@") || callback === "menu:reconnect"
+        ? "google_reconnect"
+        : "use_bot";
     if (policy.allows(role, action, locks)) { await next(); return; }
 
-    await deps.commandMenu.syncLocked(String(ctx.chat.id)).catch(() => undefined);
+    await deps.commandMenu.syncGroup(String(ctx.chat.id)).catch(() => undefined);
     await deps.conversations.delete(`${ctx.chat.id}:${ctx.from.id}`).catch(() => undefined);
     if (ctx.callbackQuery) {
       const messageId = ctx.callbackQuery.message?.message_id;

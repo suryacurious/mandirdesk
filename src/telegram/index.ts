@@ -33,10 +33,7 @@ export function createBot(deps: BotDependencies, botInfo?: UserFromGetMe): Bot<A
     const oldGroupChatId = String(ctx.chat.id);
     const newGroupChatId = String(ctx.msg.migrate_to_chat_id);
     await deps.groupMigration.move(oldGroupChatId, newGroupChatId);
-    const temple = await deps.temples.findByGroupChatId(newGroupChatId);
-    const connected = temple?.sheetId && await deps.googleTokens.get(temple.id);
-    if (connected) await deps.commandMenu.syncTemple(newGroupChatId);
-    else await deps.commandMenu.syncLocked(newGroupChatId);
+    await deps.commandMenu.syncGroup(newGroupChatId);
   });
 
   bot.on("my_chat_member", async (ctx) => {
@@ -50,10 +47,7 @@ export function createBot(deps: BotDependencies, botInfo?: UserFromGetMe): Bot<A
     if (wasAbsent && isPresent) {
       const temple = await deps.temples.findByGroupChatId(String(ctx.chat.id));
       const connected = temple?.sheetId && await deps.googleTokens.get(temple.id);
-      if (temple) {
-        if (connected) await deps.commandMenu.syncTemple(String(ctx.chat.id));
-        else await deps.commandMenu.syncLocked(String(ctx.chat.id));
-      } else await deps.commandMenu.syncUnregistered(String(ctx.chat.id));
+      await deps.commandMenu.syncGroup(String(ctx.chat.id));
       await ctx.reply(groupAdmissionMessage(Boolean(temple), Boolean(connected)));
     }
   });
