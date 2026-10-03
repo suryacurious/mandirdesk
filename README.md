@@ -101,6 +101,8 @@ Hobby is intended for personal, non-commercial use. Use Vercel Pro or Railway wh
 
 ### 2. Configure durable Google authentication
 
+See [Google authentication](docs/google-auth.md) for the complete OAuth/service-account migration guide, token lifecycle, Vercel Secret handling, and recovery procedures.
+
 For a personal Google account, use OAuth:
 
 1. Create a Google Cloud project.
