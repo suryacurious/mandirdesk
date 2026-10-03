@@ -155,8 +155,8 @@ test("settings expose a dedicated question-order editor", () => {
   const temple = {
     id: "temple", groupChatId: "group", name: "Temple", sheetId: "sheet", ownerEmail: "owner@example.com",
     schema: { version: 1, fields: [
-      { key: "name", label: "Name", type: "text", required: false, active: true, ocrHint: "name", displayOrder: 1, sheetColumn: 4 },
-      { key: "notes", label: "Notes", type: "text", required: false, active: false, ocrHint: "notes", displayOrder: 0, sheetColumn: 3 },
+      { key: "name", label: "Name", type: "text", required: false, active: true, ocrHint: "name", displayOrder: 1 },
+      { key: "notes", label: "Notes", type: "text", required: false, active: false, ocrHint: "notes", displayOrder: 0 },
     ] },
     createdAt: new Date(),
   } satisfies Temple;

@@ -210,14 +210,14 @@ export function callbacks(deps: BotDependencies): Composer<AppContext> {
     await ctx.answerCallbackQuery();
   });
 
-  composer.callbackQuery(/^settings_action:(rename|hint|choices|required|active|delete):(.+)$/, async (ctx) => {
+  composer.callbackQuery(/^settings_action:(rename|hint|choices|type|required|active|delete):(.+)$/, async (ctx) => {
     const view = await group(ctx, deps);
     const temple = await view?.temple();
     if (!view || !temple || !(await view.isGroupAdmin())) return ctx.answerCallbackQuery({ text: "Admins only." });
-    const action = ctx.match[1] as "rename" | "hint" | "choices" | "required" | "active" | "delete";
+    const action = ctx.match[1] as "rename" | "hint" | "choices" | "type" | "required" | "active" | "delete";
     const key = ctx.match[2] ?? "";
     await ctx.answerCallbackQuery();
-    if (action === "rename" || action === "hint" || action === "choices") return replaceConversation(ctx, "editSchemaField", action, key);
+    if (action === "rename" || action === "hint" || action === "choices" || action === "type") return replaceConversation(ctx, "editSchemaField", action, key);
     if (action === "delete") {
       const field = deps.groupFields.all(temple).find((candidate) => candidate.key === key);
       if (!field || !deps.groupFields.isCustomField(key)) return ctx.reply("Only custom fields can be deleted.");

@@ -15,12 +15,16 @@ export function missingRequiredFields(schema: ReceiptSchema, values: Record<stri
   return activeFields(schema).filter((field) => field.required && (values[field.key] === undefined || values[field.key] === ""));
 }
 
-export function normalizeFieldValue(field: ReceiptFieldDefinition, raw: string): ReceiptFieldValue | undefined {
+export function normalizeFieldValue(field: ReceiptFieldDefinition, raw: string, fromOcr = false): ReceiptFieldValue | undefined {
   const value = raw.trim();
   if (value === "" && !field.required) return "";
   if (value === "") return undefined;
-  if (field.type === "money") {
-    const amount = Number(value.replace(/,/g, "").replace(/[^\d.]/g, ""));
+  if (field.type === "number") {
+    const normalized = fromOcr
+      ? value.replace(/,/g, "").replace(/[^\d.]/g, "")
+      : value.replace(/,/g, "");
+    if (!/^(?:\d+(?:\.\d*)?|\.\d+)$/.test(normalized)) return undefined;
+    const amount = Number(normalized);
     return Number.isFinite(amount) && amount > 0 ? amount : undefined;
   }
   if (field.type === "date") {
@@ -40,6 +44,8 @@ export function normalizeFieldValue(field: ReceiptFieldDefinition, raw: string):
 export function assertSchema(schema: ReceiptSchema): void {
   const keys = new Set(schema.fields.map((field) => field.key));
   if (keys.size !== schema.fields.length) throw new Error("Receipt field keys must be unique");
+  const labels = schema.fields.map((field) => field.label.trim().toLocaleLowerCase());
+  if (new Set(labels).size !== labels.length) throw new Error("Receipt field labels must be unique");
   for (const key of [AMOUNT_KEY, PAYMENT_MODE_KEY]) {
     const field = schema.fields.find((candidate) => candidate.key === key);
     if (!field?.active) throw new Error(`${key} must remain active`);

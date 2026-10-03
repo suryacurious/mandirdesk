@@ -1,7 +1,7 @@
 import { InlineKeyboard, type Context, type MiddlewareFn } from "grammy";
 import { createConversation, type Conversation, type ConversationFlavor } from "@grammyjs/conversations";
 import type { BotDependencies } from "./dependencies.js";
-import type { ReceiptFieldDefinition, ReceiptFieldType, ReceiptFieldValue } from "../types/receipt.js";
+import type { ReceiptFieldDefinition, ReceiptFieldValue } from "../types/receipt.js";
 import { activeFields, normalizeFieldValue } from "../types/receipt-fields.js";
 import { draftKeyboard, escapeHtml, formatDraft, queryAnswerForTelegram } from "./presentation.js";
 import { SchemaInputError } from "../services/mandirdesk.js";
@@ -132,6 +132,23 @@ async function askText(conversation: Handle, ctx: Context, prompt: string, valid
   }
 }
 
+async function askFieldType(conversation: Handle, ctx: Context): Promise<"text" | "date" | "number" | "choice"> {
+  const keyboard = new InlineKeyboard()
+    .text("Text", "schema_type:text").text("Date", "schema_type:date").row()
+    .text("Number", "schema_type:number").text("Allowed options", "schema_type:choice");
+  const prompt = await ctx.reply("Choose how this field should be answered:", { reply_markup: keyboard });
+  const answer = await conversation.waitUntil((candidate) => {
+    const data = candidate.callbackQuery?.data;
+    return candidate.from?.id === ctx.from?.id
+      && candidate.callbackQuery?.message?.message_id === prompt.message_id
+      && typeof data === "string" && /^schema_type:(text|date|number|choice)$/.test(data);
+  }, { otherwise: () => conversation.skip({ next: true }) });
+  await answer.answerCallbackQuery();
+  const type = answer.callbackQuery!.data!.split(":")[1] as "text" | "date" | "number" | "choice";
+  await answer.api.editMessageText(ctx.chat!.id, prompt.message_id, `Field type: ${type === "choice" ? "Allowed options" : type}`).catch(() => undefined);
+  return type;
+}
+
 async function askField(conversation: Handle, ctx: Context, field: ReceiptFieldDefinition, timezone: string): Promise<ReceiptFieldValue> {
   if (field.type === "date") return askDate(conversation, ctx, field, timezone);
   if (field.type === "choice" && field.choices?.length) {
@@ -192,7 +209,7 @@ async function askField(conversation: Handle, ctx: Context, field: ReceiptFieldD
     if (skipMessageId) {
       await answer.api.editMessageText(ctx.chat?.id ?? 0, skipMessageId, `${field.label}: previous entry was invalid`).catch(() => undefined);
     }
-    await answer.reply(field.type === "money" ? "Enter a positive amount." : `Enter one of: ${field.choices?.join(", ") ?? "a valid value"}.`);
+    await answer.reply(field.type === "number" ? "Enter a positive number." : `Enter one of: ${field.choices?.join(", ") ?? "a valid value"}.`);
     ctx = answer;
   }
 }
@@ -347,7 +364,7 @@ function editFieldConversation(deps: BotDependencies) {
 function addSchemaFieldConversation(deps: BotDependencies) {
   return async (conversation: Handle, ctx: Context): Promise<void> => {
     const label = await askText(conversation, ctx, "Field label:");
-    const type = (await askText(conversation, ctx, "Field type: text, date, money, or choice", (value) => ["text", "date", "money", "choice"].includes(value.toLowerCase()))).toLowerCase() as ReceiptFieldType;
+    const type = await askFieldType(conversation, ctx);
     const hint = await askText(conversation, ctx, "Describe what OCR should look for:");
     const requiredText = await askText(conversation, ctx, "Required? Reply yes or no.", (value) => /^(yes|no)$/i.test(value));
     const choices = type === "choice" ? (await askText(conversation, ctx, "Comma-separated unique choices in the order they should appear:")).split(",") : undefined;
@@ -366,7 +383,23 @@ function addSchemaFieldConversation(deps: BotDependencies) {
 }
 
 function editSchemaFieldConversation(deps: BotDependencies) {
-  return async (conversation: Handle, ctx: Context, action: "rename" | "hint" | "choices", key: string): Promise<void> => {
+  return async (conversation: Handle, ctx: Context, action: "rename" | "hint" | "choices" | "type", key: string): Promise<void> => {
+    if (action === "type") {
+      const type = await askFieldType(conversation, ctx);
+      const choices = type === "choice" ? (await askText(conversation, ctx, "Comma-separated unique choices in the order they should appear:")).split(",") : undefined;
+      try {
+        await conversation.external(async () => {
+          const temple = await deps.temples.findByGroupChatId(String(ctx.chat?.id ?? ""));
+          if (!temple) throw new Error("Temple not found");
+          await deps.schemaService.changeType(temple, key, type, choices);
+        });
+        await ctx.reply("✅ Field type updated.");
+      } catch (error) {
+        console.error("Schema field type edit failed", error instanceof Error ? error.message : "unknown error");
+        await ctx.reply(error instanceof SchemaInputError ? error.message : "Could not update the field. Please try again.");
+      }
+      return;
+    }
     const prompt = action === "rename" ? "New field label:" : action === "hint" ? "New OCR instruction:" : "Comma-separated unique choices in the order they should appear:";
     const value = await askText(conversation, ctx, prompt);
     try {

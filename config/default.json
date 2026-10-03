@@ -83,8 +83,7 @@
           "required": false,
           "active": true,
           "ocrHint": "handwritten receipt number beside the printed Telugu label నెం. near the top-left; it is often written in red",
-          "displayOrder": 0,
-          "sheetColumn": 3
+          "displayOrder": 0
         },
         {
           "key": "date",
@@ -93,8 +92,7 @@
           "required": false,
           "active": true,
           "ocrHint": "handwritten date beside the printed Telugu label తేది at the top-right; normalize to DD/MM/YYYY only when unambiguous",
-          "displayOrder": 1,
-          "sheetColumn": 4
+          "displayOrder": 1
         },
         {
           "key": "name",
@@ -103,8 +101,7 @@
           "required": false,
           "active": true,
           "ocrHint": "handwritten devotee name after the printed label శ్రీ/శ్రీమతి; preserve Telugu exactly",
-          "displayOrder": 2,
-          "sheetColumn": 5
+          "displayOrder": 2
         },
         {
           "key": "gotram",
@@ -113,18 +110,16 @@
           "required": false,
           "active": true,
           "ocrHint": "handwritten gotram after the printed Telugu label గోత్రము; preserve Telugu exactly",
-          "displayOrder": 3,
-          "sheetColumn": 6
+          "displayOrder": 3
         },
         {
           "key": "amount",
           "label": "Amount",
-          "type": "money",
+          "type": "number",
           "required": true,
           "active": true,
           "ocrHint": "numeric handwritten INR amount inside the bottom box after రూ.; prefer this numeric box over the amount written in words",
-          "displayOrder": 6,
-          "sheetColumn": 7
+          "displayOrder": 6
         },
         {
           "key": "paymentMode",
@@ -137,8 +132,7 @@
             "Cash",
             "UPI"
           ],
-          "displayOrder": 7,
-          "sheetColumn": 8
+          "displayOrder": 7
         },
         {
           "key": "duration",
@@ -147,8 +141,7 @@
           "required": false,
           "active": true,
           "ocrHint": "handwritten duration or number of days/hours in the receipt purpose details; preserve the written unit",
-          "displayOrder": 4,
-          "sheetColumn": 9
+          "displayOrder": 4
         },
         {
           "key": "reason",
@@ -157,8 +150,7 @@
           "required": false,
           "active": true,
           "ocrHint": "handwritten purpose or reason on the dotted line immediately before the printed Telugu text నిమిత్తం యిచ్చినారు; preserve Telugu exactly",
-          "displayOrder": 5,
-          "sheetColumn": 10
+          "displayOrder": 5
         }
       ]
     }

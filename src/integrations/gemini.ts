@@ -99,7 +99,7 @@ export class GeminiReceiptReader extends GeminiTextClient implements ReceiptRead
       key: field.key, label: field.label, type: field.type, hint: field.ocrHint, choices: field.choices,
     }));
     const exactKeys = Object.fromEntries(active.map((field) => [field.key, null]));
-    const instruction = `${this.config.basePrompt}\nMap all visible handwritten values to every matching configured field below. Return only one flat JSON object using these exact keys: ${JSON.stringify(exactKeys)}. Preserve handwritten text in its original script. Use a number for money. Use null or omit a key only when its value is genuinely unreadable.\nConfigured field instructions: ${JSON.stringify(requested)}`;
+    const instruction = `${this.config.basePrompt}\nMap all visible handwritten values to every matching configured field below. Return only one flat JSON object using these exact keys: ${JSON.stringify(exactKeys)}. Preserve handwritten text in its original script. Use a number for number fields. Use null or omit a key only when its value is genuinely unreadable.\nConfigured field instructions: ${JSON.stringify(requested)}`;
     let content: string;
     try {
       content = await this.generate({
@@ -115,7 +115,7 @@ export class GeminiReceiptReader extends GeminiTextClient implements ReceiptRead
     for (const field of active) {
       const value = rawFieldValue(values, field);
       if (typeof value !== "string" && typeof value !== "number") continue;
-      const normalized = normalizeFieldValue(field, String(value));
+      const normalized = normalizeFieldValue(field, String(value), true);
       if (normalized !== undefined && normalized !== "") result[field.key] = normalized;
     }
     return result;

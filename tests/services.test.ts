@@ -104,20 +104,19 @@ test("confirmation requires configured fields and is atomic", async () => {
   assert.equal(await drafts.find(incomplete.id), undefined);
 });
 
-test("schema editor preserves immutable type and Sheet column", async () => {
+test("schema editor supports type and order changes without Sheet state in Mongo", async () => {
   const temples = new MemoryTempleRepository();
   const source = temple();
   await temples.create(source);
   const ledger = new FakeLedger();
   const service = new SchemaService(temples, ledger);
   const original = source.schema.fields.find((field) => field.key === "gotram")!;
-  const column = original.sheetColumn;
-  const type = original.type;
   await service.rename(source, "gotram", "Gothram");
+  await service.changeType(source, "gotram", "date");
   await service.move(source, "gotram", -1);
   const changed = source.schema.fields.find((field) => field.key === "gotram")!;
-  assert.equal(changed.sheetColumn, column);
-  assert.equal(changed.type, type);
+  assert.equal(changed.type, "date");
+  assert.equal("sheetColumn" in changed, false);
   assert.equal(changed.displayOrder, 2);
   assert.equal(source.schema.fields.find((field) => field.key === "name")?.displayOrder, 3);
   await assert.rejects(service.toggleActive(source, "amount"), /must remain active/);
@@ -125,15 +124,15 @@ test("schema editor preserves immutable type and Sheet column", async () => {
   assert.equal(source.schema.fields.find((field) => field.key === "paymentMode")?.required, false);
 });
 
-test("configured receipt fields drive optional prompts and stable new Sheet columns", async () => {
+test("configured receipt fields drive optional prompts without storing Sheet columns", async () => {
   const configured = config.defaults.receiptFields;
   const duration = configured.find((field) => field.key === "duration");
   const reason = configured.find((field) => field.key === "reason");
-  assert.deepEqual(duration && { type: duration.type, required: duration.required, column: duration.sheetColumn }, {
-    type: "text", required: false, column: 9,
+  assert.deepEqual(duration && { type: duration.type, required: duration.required }, {
+    type: "text", required: false,
   });
-  assert.deepEqual(reason && { type: reason.type, required: reason.required, column: reason.sheetColumn }, {
-    type: "text", required: false, column: 10,
+  assert.deepEqual(reason && { type: reason.type, required: reason.required }, {
+    type: "text", required: false,
   });
 
   const temples = new MemoryTempleRepository();
@@ -149,7 +148,7 @@ test("configured receipt fields drive optional prompts and stable new Sheet colu
     ["receiptNo", "date", "name", "gotram", "duration", "reason", "amount", "paymentMode"],
   );
   await service.addField(source, { label: "Reference", type: "text", required: false, ocrHint: "reference" });
-  assert.equal(source.schema.fields.find((field) => field.key === "reference")?.sheetColumn, 12);
+  assert.equal(source.schema.fields.find((field) => field.label === "Reference")?.displayOrder, 8);
 });
 
 test("group fields drive ordering, required overrides, choices, and draft snapshots", async () => {
@@ -177,7 +176,7 @@ test("group fields drive ordering, required overrides, choices, and draft snapsh
   assert.deepEqual(activeFields(draft.schema).slice(0, 2).map((field) => field.key), ["paymentMode", "amount"]);
 });
 
-test("custom fields and choice options are unique and deletion preserves a Sheet-column tombstone", async () => {
+test("custom fields and choice options are unique and deletion removes DB state", async () => {
   const temples = new MemoryTempleRepository();
   const source = temple();
   await temples.create(source);
@@ -190,16 +189,16 @@ test("custom fields and choice options are unique and deletion preserves a Sheet
   await assert.rejects(service.addField(source, {
     label: " reference ", type: "text", required: false, ocrHint: "duplicate",
   }), /already exists/);
-  await assert.rejects(service.changeChoices(source, "reference", ["Online", "online"]), /must be unique/);
-  await service.changeChoices(source, "reference", ["Cash", "Cheque"]);
-  assert.deepEqual(resolver.all(source).find((field) => field.key === "reference")?.choices, ["Cash", "Cheque"]);
+  const referenceKey = source.schema.fields.find((field) => field.label === "Reference")!.key;
+  await assert.rejects(service.changeChoices(source, referenceKey, ["Online", "online"]), /must be unique/);
+  await service.changeChoices(source, referenceKey, ["Cash", "Cheque"]);
+  assert.deepEqual(resolver.all(source).find((field) => field.key === referenceKey)?.choices, ["Cash", "Cheque"]);
 
-  const retiredColumn = source.schema.fields.find((field) => field.key === "reference")!.sheetColumn;
-  await service.deleteCustomField(source, "reference");
-  assert.equal(resolver.all(source).some((field) => field.key === "reference"), false);
-  assert.equal(source.schema.fields.find((field) => field.key === "reference")?.deleted, true);
+  await service.deleteCustomField(source, referenceKey);
+  assert.equal(resolver.all(source).some((field) => field.key === referenceKey), false);
+  assert.equal(source.schema.fields.some((field) => field.key === referenceKey), false);
   await service.addField(source, { label: "Collector", type: "text", required: false, ocrHint: "collector" });
-  assert.ok(source.schema.fields.find((field) => field.key === "collector")!.sheetColumn > retiredColumn);
+  assert.ok(source.schema.fields.some((field) => field.label === "Collector"));
   await assert.rejects(service.deleteCustomField(source, "amount"), /Project fields cannot be deleted/);
 });
 

@@ -14,11 +14,13 @@ test("Google ledger adds missing column metadata and follows it after columns mo
   headers[1] = config.google.metadataHeaders.loggedAt;
   headers[2] = config.google.metadataHeaders.delivered;
   headers[config.google.metadataColumns.addedBy] = config.google.metadataHeaders.addedBy;
-  for (const field of fields) headers[field.sheetColumn] = field.label;
+  fields.forEach((field, index) => { headers[index + 3] = field.label; });
 
   const amount = fields.find((field) => field.key === "amount")!;
   const paymentMode = fields.find((field) => field.key === "paymentMode")!;
-  [headers[amount.sheetColumn], headers[paymentMode.sheetColumn]] = [headers[paymentMode.sheetColumn]!, headers[amount.sheetColumn]!];
+  const amountColumn = 7;
+  const paymentModeColumn = 8;
+  [headers[amountColumn], headers[paymentModeColumn]] = [headers[paymentModeColumn]!, headers[amountColumn]!];
 
   const metadata: Array<{ developerMetadata: {
     metadataKey: string;
@@ -46,7 +48,7 @@ test("Google ledger adds missing column metadata and follows it after columns mo
         return { data: {} };
       },
       values: {
-        get: async ({ range }: { range: string }) => range.endsWith("!1:1")
+        get: async ({ range }: { range: string }) => range.endsWith("!1:1") || range.endsWith("!A:ZZ")
           ? { data: { values: [headers] } }
           : { data: { values: [[config.google.metadataHeaders.code]] } },
         batchUpdate: async () => ({ data: {} }),
@@ -72,8 +74,8 @@ test("Google ledger adds missing column metadata and follows it after columns mo
 
   await ledger.appendReceiptIfAbsent(temple, receipt("first", 500, "Cash"));
   assert.equal(metadata.length, fields.length + 4);
-  assert.equal(appendedRows[0]?.[paymentMode.sheetColumn], 500);
-  assert.equal(appendedRows[0]?.[amount.sheetColumn], "Cash");
+  assert.equal(appendedRows[0]?.[paymentModeColumn], 500);
+  assert.equal(appendedRows[0]?.[amountColumn], "Cash");
 
   const amountMetadata = metadata.find(({ developerMetadata }) => developerMetadata.metadataValue === "field:amount")!.developerMetadata;
   const modeMetadata = metadata.find(({ developerMetadata }) => developerMetadata.metadataValue === "field:paymentMode")!.developerMetadata;
@@ -83,6 +85,6 @@ test("Google ledger adds missing column metadata and follows it after columns mo
   ];
   await ledger.appendReceiptIfAbsent(temple, receipt("second", 750, "UPI"));
   assert.equal(metadata.length, fields.length + 4);
-  assert.equal(appendedRows[1]?.[amount.sheetColumn], 750);
-  assert.equal(appendedRows[1]?.[paymentMode.sheetColumn], "UPI");
+  assert.equal(appendedRows[1]?.[amountColumn], 750);
+  assert.equal(appendedRows[1]?.[paymentModeColumn], "UPI");
 });

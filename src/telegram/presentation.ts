@@ -122,6 +122,7 @@ export function fieldSettingsKeyboard(field: ReceiptFieldDefinition, canDelete =
   const keyboard = new InlineKeyboard()
     .text("Rename", `settings_action:rename:${field.key}`)
     .text("OCR hint", `settings_action:hint:${field.key}`).row()
+    .text("Change field type", `settings_action:type:${field.key}`).row()
     .text(
       field.required ? "Allow skip — make optional" : "Require answer — no skip",
       `settings_action:required:${field.key}`,

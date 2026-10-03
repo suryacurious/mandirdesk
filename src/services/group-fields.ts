@@ -6,8 +6,8 @@ import { cloneSchema } from "../types/receipt-fields.js";
  *
  * Project fields seed a new group. From then on the group's schema owns the
  * prompt order, required/active state, choices, labels, and OCR instructions.
- * Deleted custom fields remain as tombstones so their Sheet columns are never
- * reused or removed, but they are excluded from every user-facing workflow.
+ * Spreadsheet column ownership deliberately lives in Google Sheet developer
+ * metadata, never in this logical group configuration.
  */
 export class GroupFieldResolver {
   private readonly projectKeys: ReadonlySet<string>;
@@ -18,7 +18,6 @@ export class GroupFieldResolver {
 
   all(temple: Temple): ReceiptFieldDefinition[] {
     return temple.schema.fields
-      .filter((field) => !field.deleted)
       .map((field) => ({ ...field, ...(field.choices ? { choices: [...field.choices] } : {}) }))
       .sort((left, right) => left.displayOrder - right.displayOrder);
   }

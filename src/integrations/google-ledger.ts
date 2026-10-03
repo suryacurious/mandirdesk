@@ -93,11 +93,9 @@ export class GoogleLedger implements Ledger {
 
   private async initialize(sheetId: string, fields: ReceiptFieldDefinition[]): Promise<void> {
     const headers = this.headers(fields);
-    const amount = fields.find((field) => field.key === "amount");
-    const mode = fields.find((field) => field.key === "paymentMode");
-    if (!amount || !mode) throw new Error("Receipt schema requires amount and payment mode");
-    const amountColumn = columnName(amount.sheetColumn);
-    const modeColumn = columnName(mode.sheetColumn);
+    const initial = new Map(this.bindings(fields).map((binding) => [binding.key, binding.preferredColumn]));
+    const amountColumn = columnName(initial.get("field:amount")!);
+    const modeColumn = columnName(initial.get("field:paymentMode")!);
     const receipts = this.config.tabs.receipts;
     await this.sheets.spreadsheets.values.batchUpdate({
       spreadsheetId: sheetId,
@@ -130,27 +128,33 @@ export class GoogleLedger implements Ledger {
   }
 
   private headers(fields: ReceiptFieldDefinition[]): string[] {
-    const size = Math.max(3, this.config.metadataColumns.addedBy + 1, ...fields.map((field) => field.sheetColumn + 1));
+    const bindings = this.bindings(fields);
+    const size = Math.max(...bindings.map((binding) => binding.preferredColumn)) + 1;
     const headers = Array.from<string>({ length: size }).fill("");
     headers[0] = this.config.metadataHeaders.code;
     headers[1] = this.config.metadataHeaders.loggedAt;
     headers[2] = this.config.metadataHeaders.delivered;
     headers[this.config.metadataColumns.addedBy] = this.config.metadataHeaders.addedBy;
-    for (const field of fields) headers[field.sheetColumn] = field.active ? field.label : `${field.label} (Inactive)`;
+    for (const binding of bindings) headers[binding.preferredColumn] = binding.header;
     return headers;
   }
 
   private bindings(fields: ReceiptFieldDefinition[]): ColumnBinding[] {
+    let nextFieldColumn = 3;
+    const fieldBindings = fields.map((field) => {
+      while (nextFieldColumn === this.config.metadataColumns.addedBy) nextFieldColumn += 1;
+      return {
+        key: `field:${field.key}`,
+        header: field.active ? field.label : `${field.label} (Inactive)`,
+        preferredColumn: nextFieldColumn++,
+      };
+    });
     return [
       { key: CODE_KEY, header: this.config.metadataHeaders.code, preferredColumn: 0 },
       { key: LOGGED_AT_KEY, header: this.config.metadataHeaders.loggedAt, preferredColumn: 1 },
       { key: DELIVERED_KEY, header: this.config.metadataHeaders.delivered, preferredColumn: 2 },
       { key: ADDED_BY_KEY, header: this.config.metadataHeaders.addedBy, preferredColumn: this.config.metadataColumns.addedBy },
-      ...fields.map((field) => ({
-        key: `field:${field.key}`,
-        header: field.active ? field.label : `${field.label} (Inactive)`,
-        preferredColumn: field.sheetColumn,
-      })),
+      ...fieldBindings,
     ];
   }
 
@@ -171,9 +175,10 @@ export class GoogleLedger implements Ledger {
     const receiptSheetId = sheet?.properties?.sheetId;
     if (receiptSheetId === undefined || receiptSheetId === null) throw new Error(`Google Sheet tab not found: ${receipts}`);
     const columnCount = sheet?.properties?.gridProperties?.columnCount ?? 0;
-    const headers = (headerResponse.data.values?.[0] ?? []).map((value) => String(value));
+    let headers = (headerResponse.data.values?.[0] ?? []).map((value) => String(value));
     const columns: ColumnMap = new Map();
     const duplicateMetadataIds: number[] = [];
+    const metadataIds = new Map<string, number>();
 
     for (const match of metadataResponse.data.matchedDeveloperMetadata ?? []) {
       const metadata = match.developerMetadata;
@@ -193,6 +198,7 @@ export class GoogleLedger implements Ledger {
         continue;
       }
       columns.set(metadata.metadataValue, range.startIndex);
+      if (metadata.metadataId !== undefined && metadata.metadataId !== null) metadataIds.set(metadata.metadataValue, metadata.metadataId);
     }
 
     // Older deployments misread sheetId 0 as missing and accumulated duplicate
@@ -208,6 +214,32 @@ export class GoogleLedger implements Ledger {
     }
 
     const required = this.bindings(fields);
+    const requiredKeys = new Set(required.map((binding) => binding.key));
+    if (required.some((binding) => !columns.has(binding.key))) {
+      const fullSheet = await this.sheets.spreadsheets.values.get({
+        spreadsheetId: sheetId,
+        range: `'${receipts}'!A:ZZ`,
+        valueRenderOption: "FORMATTED_VALUE",
+      });
+      headers = (fullSheet.data.values?.[0] ?? headers).map((value) => String(value));
+    }
+    const retirementRequests: object[] = [];
+    for (const [key, metadataId] of metadataIds) {
+      if (!key.startsWith("field:") || requiredKeys.has(key)) continue;
+      const column = columns.get(key)!;
+      retirementRequests.push({
+        updateDeveloperMetadata: {
+          dataFilters: [{ developerMetadataLookup: { metadataId } }],
+          developerMetadata: { metadataValue: `retired:${key}` },
+          fields: "metadataValue",
+        },
+      });
+      columns.delete(key);
+      columns.set(`retired:${key}`, column);
+    }
+    if (retirementRequests.length > 0) {
+      await this.sheets.spreadsheets.batchUpdate({ spreadsheetId: sheetId, requestBody: { requests: retirementRequests } });
+    }
     const occupied = new Set(columns.values());
     const legacySheet = columns.size === 0;
     const additions: Array<{ binding: ColumnBinding; column: number }> = [];
@@ -215,8 +247,9 @@ export class GoogleLedger implements Ledger {
 
     for (const binding of required) {
       if (columns.has(binding.key)) continue;
+      const acceptableHeaders = new Set([binding.header, binding.header.replace(/ \(Inactive\)$/, "")]);
       const headerMatches = headers
-        .map((header, index) => header === binding.header && !occupied.has(index) ? index : -1)
+        .map((header, index) => acceptableHeaders.has(header) && !occupied.has(index) ? index : -1)
         .filter((index) => index >= 0);
       if (headerMatches.length > 1) throw new Error(`Duplicate Google Sheet header: ${binding.header}`);
       let column = headerMatches[0];

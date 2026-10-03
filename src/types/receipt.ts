@@ -1,4 +1,4 @@
-export type ReceiptFieldType = "text" | "date" | "money" | "choice";
+export type ReceiptFieldType = "text" | "date" | "number" | "choice";
 export type ReceiptFieldValue = string | number;
 export type DraftStatus = "pending" | "confirming";
 
@@ -11,9 +11,6 @@ export interface ReceiptFieldDefinition {
   ocrHint: string;
   choices?: string[];
   displayOrder: number;
-  sheetColumn: number;
-  /** Group-created fields may be retired without deleting their Sheet column. */
-  deleted?: boolean;
 }
 
 export interface ReceiptSchema { version: number; fields: ReceiptFieldDefinition[] }
