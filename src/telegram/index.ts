@@ -9,7 +9,13 @@ import type { AppContext } from "./context.js";
 import { conversationMiddleware } from "./conversations.js";
 import { commands } from "./commands.js";
 import { callbacks } from "./callbacks.js";
-import { administratorInviteUrl, isAdministratorStatus, requireAllowedAction, requireBotAdministrator } from "./group-access.js";
+import { requireAllowedAction } from "./group-access.js";
+
+export function groupAdmissionMessage(registered: boolean, connected: boolean): string {
+  if (!registered) return "✅ MandirDesk is ready. A group administrator can use /register to set up this group.";
+  if (!connected) return "✅ MandirDesk is ready for authorization. A group administrator can run /reconnect.";
+  return "✅ MandirDesk is ready. Use /help to see the available commands.";
+}
 
 export function isReplacingFlowCommand(text: string, botUsername: string): boolean {
   const command = text.trim().split(/\s+/, 1)[0]?.toLowerCase();
@@ -38,47 +44,20 @@ export function createBot(deps: BotDependencies, botInfo?: UserFromGetMe): Bot<A
     if (chatType !== "group" && chatType !== "supergroup") return;
     const previous = ctx.myChatMember.old_chat_member.status;
     const current = ctx.myChatMember.new_chat_member.status;
-    const wasAdministrator = isAdministratorStatus(previous);
-    const isAdministrator = isAdministratorStatus(current);
-    const isPresent = current === "member" || current === "restricted" || isAdministrator;
+    const wasAbsent = previous === "left" || previous === "kicked";
+    const isPresent = current === "member" || current === "restricted" || current === "administrator" || current === "creator";
 
-    if (isAdministrator && !wasAdministrator) {
+    if (wasAbsent && isPresent) {
       const temple = await deps.temples.findByGroupChatId(String(ctx.chat.id));
       const connected = temple?.sheetId && await deps.googleTokens.get(temple.id);
       if (temple) {
         if (connected) await deps.commandMenu.syncTemple(String(ctx.chat.id));
         else await deps.commandMenu.syncLocked(String(ctx.chat.id));
       } else await deps.commandMenu.syncUnregistered(String(ctx.chat.id));
-      await ctx.reply(temple
-        ? connected
-          ? "✅ MandirDesk is ready. Use /help to see the available commands."
-          : "✅ MandirDesk is ready for authorization. A group administrator can run /reconnect."
-        : "✅ MandirDesk is ready. Use /help to learn how it works. A group administrator can use /register when the group is ready to create its ledger.");
-      return;
-    }
-
-    const wasAbsent = previous === "left" || previous === "kicked";
-    if (!deps.config.telegram.requireBotAdmin && wasAbsent && isPresent) {
-      await ctx.reply("Welcome to MandirDesk. Use /help to learn how it works and see the commands available in this group.");
-      return;
-    }
-
-    if (deps.config.telegram.requireBotAdmin && isPresent && !isAdministrator) {
-      const text = wasAdministrator
-        ? "MandirDesk has been paused because it is no longer a group administrator. Promote it again to resume commands and receipt flows."
-        : "Welcome to MandirDesk. Make the bot a group administrator before using commands or receipt flows. No extra permissions are required.";
-      await ctx.reply(text, {
-        reply_markup: { inline_keyboard: [[{
-          text: "Add MandirDesk as admin",
-          url: administratorInviteUrl(deps.config.telegram.botUsername),
-        }]] },
-      }).catch((error: unknown) => {
-        console.error("Telegram administrator instructions could not be sent", error instanceof Error ? error.message : "unknown error");
-      });
+      await ctx.reply(groupAdmissionMessage(Boolean(temple), Boolean(connected)));
     }
   });
 
-  bot.use(requireBotAdministrator(deps));
   bot.use(requireAllowedAction(deps));
 
   bot.use(async (ctx, next) => {

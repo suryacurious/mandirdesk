@@ -9,11 +9,12 @@ All operational dates use Indian Standard Time (`Asia/Kolkata`). MongoDB stores 
 | Group state | Members | Current Telegram group admins |
 |---|---|---|
 | Unregistered | `/help` | `/help`, `/register` |
-| Registered | `/help`, `/adddetails`, `/addphoto`, `/status`, `/query` | Member commands plus `/settings` |
+| Registered, Google authorization needed | No commands | `/reconnect` |
+| Connected | `/help`, `/adddetails`, `/addphoto`, `/status`, `/query` | Member commands plus `/settings`, `/disconnect` |
 
 There is no group `/start`, `/addquick`, or `/cancel`. Starting `/adddetails` or `/addphoto` replaces that user’s previous receipt flow in that group. Prompts use Telegram force replies; unrelated group messages and bare photos are ignored.
 
-By default, MandirDesk processes no group commands, callbacks, or conversation replies until the bot is a group administrator. When newly added, it explains how to promote it; after promotion, it announces that it is ready. Set `TELEGRAM_REQUIRE_BOT_ADMIN=false` only when this gate is intentionally disabled.
+MandirDesk does not need to be a group administrator. Telegram applies the administrator command scope to the sender's current role, and every privileged action independently verifies that the sender is a current group administrator before executing.
 
 Private `/start <payload>` opens a receipt from a QR or deep link. `/start` without a payload explains that a receipt QR is required. Other private commands are ignored.
 

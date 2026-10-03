@@ -4,8 +4,7 @@
     "telegram": {
       "botToken": "test-token",
       "botUsername": "MandirDeskTestBot",
-      "webhookSecret": "test-secret",
-      "requireBotAdmin": true
+      "webhookSecret": "test-secret"
     },
     "mongo": {
       "uri": "mongodb://test.invalid",

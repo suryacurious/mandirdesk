@@ -6,9 +6,9 @@ import { REGISTERED_PUBLIC_COMMANDS, TelegramCommandMenu } from "../src/telegram
 import type { ReceiptDraft } from "../src/types/receipt.js";
 import { parseReceiptPayload, receiptPayload } from "../src/integrations/qr.js";
 import { staleConversationSkip } from "../src/telegram/callbacks.js";
-import { isReplacingFlowCommand } from "../src/telegram/index.js";
+import { groupAdmissionMessage, isReplacingFlowCommand } from "../src/telegram/index.js";
 import { datePickerKeyboard, isSingleEmail } from "../src/telegram/conversations.js";
-import { AccessPolicy, administratorInviteUrl, isAdministratorStatus, requireAllowedAction, requireBotAdministrator } from "../src/telegram/group-access.js";
+import { AccessPolicy, isAdministratorStatus, requireAllowedAction } from "../src/telegram/group-access.js";
 import { fieldSettingsKeyboard, formatStatus, reorderSettingsKeyboard, reorderSettingsText, settingsKeyboard, statusKeyboard } from "../src/telegram/presentation.js";
 import type { Temple } from "../src/types/receipt.js";
 
@@ -32,44 +32,16 @@ test("Telegram contexts route group and private chats separately", () => {
   assert.ok(BotContext.from(context("private", 1), dependencies) instanceof PrivateContext);
 });
 
-test("bot administrator access gate covers all group middleware", async () => {
-  let continued = 0;
-  const replies: Array<{ text: string; url: string | undefined }> = [];
-  const deps = {
-    config: { telegram: { requireBotAdmin: true, botUsername: "MandirDeskTestBot" } },
-  } as unknown as BotDependencies;
-  const raw = context("group", 7);
-  Object.assign(raw, {
-    me: { id: 100, is_bot: true, first_name: "MandirDesk", username: "MandirDeskTestBot" },
-    api: { getChatMember: async () => ({ status: "member" }) },
-    reply: async (text: string, options?: { reply_markup?: { inline_keyboard?: Array<Array<{ url?: string }>> } }) => {
-      replies.push({ text, url: options?.reply_markup?.inline_keyboard?.[0]?.[0]?.url });
-      return {};
-    },
-  });
-  await requireBotAdministrator(deps)(raw, async () => { continued += 1; });
-  assert.equal(continued, 0);
-  assert.match(replies[0]?.text ?? "", /must be a group administrator/);
-  assert.equal(replies[0]?.url, "https://t.me/MandirDeskTestBot?startgroup&admin=manage_chat");
-
-  Object.assign(raw, { api: { getChatMember: async () => ({ status: "administrator" }) } });
-  await requireBotAdministrator(deps)(raw, async () => { continued += 1; });
-  assert.equal(continued, 1);
-
-  deps.config.telegram.requireBotAdmin = false;
-  Object.assign(raw, { api: { getChatMember: async () => { throw new Error("must not query"); } } });
-  await requireBotAdministrator(deps)(raw, async () => { continued += 1; });
-  assert.equal(continued, 2);
-});
-
-test("Telegram administrator status and promotion link are explicit", () => {
+test("Telegram administrator statuses are explicit", () => {
   assert.equal(isAdministratorStatus("administrator"), true);
   assert.equal(isAdministratorStatus("creator"), true);
   assert.equal(isAdministratorStatus("member"), false);
-  assert.equal(
-    administratorInviteUrl("@MandirDeskTestBot"),
-    "https://t.me/MandirDeskTestBot?startgroup&admin=manage_chat",
-  );
+});
+
+test("bot admission message follows the current group state", () => {
+  assert.match(groupAdmissionMessage(false, false), /\/register/);
+  assert.match(groupAdmissionMessage(true, false), /\/reconnect/);
+  assert.match(groupAdmissionMessage(true, true), /\/help/);
 });
 
 test("shared access policy allows only administrator reconnect while Google is locked", () => {
