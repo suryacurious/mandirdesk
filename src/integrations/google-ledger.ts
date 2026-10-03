@@ -173,17 +173,38 @@ export class GoogleLedger implements Ledger {
     const columnCount = sheet?.properties?.gridProperties?.columnCount ?? 0;
     const headers = (headerResponse.data.values?.[0] ?? []).map((value) => String(value));
     const columns: ColumnMap = new Map();
+    const duplicateMetadataIds: number[] = [];
 
     for (const match of metadataResponse.data.matchedDeveloperMetadata ?? []) {
       const metadata = match.developerMetadata;
       const range = metadata?.location?.dimensionRange;
       if (metadata?.metadataKey !== COLUMN_METADATA_KEY || !metadata.metadataValue) continue;
-      if (range?.sheetId !== receiptSheetId || range.dimension !== "COLUMNS" || range.startIndex === undefined || range.startIndex === null) continue;
+      // Google omits a zero-valued sheetId from JSON responses. The Receipts
+      // tab is normally sheet 0, so treating an omitted value as 0 prevents
+      // every synchronization from creating another copy of the metadata.
+      const metadataSheetId = range?.sheetId ?? 0;
+      if (metadataSheetId !== receiptSheetId || range?.dimension !== "COLUMNS" || range.startIndex === undefined || range.startIndex === null) continue;
       const existingColumn = columns.get(metadata.metadataValue);
       if (existingColumn !== undefined && existingColumn !== range.startIndex) {
         throw new Error(`Conflicting MandirDesk column metadata: ${metadata.metadataValue}`);
       }
+      if (existingColumn === range.startIndex) {
+        if (metadata.metadataId !== undefined && metadata.metadataId !== null) duplicateMetadataIds.push(metadata.metadataId);
+        continue;
+      }
       columns.set(metadata.metadataValue, range.startIndex);
+    }
+
+    // Older deployments misread sheetId 0 as missing and accumulated duplicate
+    // metadata until Google rejected all further schema changes. Clean those
+    // duplicates in bounded batches while retaining one stable binding per key.
+    for (let offset = 0; offset < duplicateMetadataIds.length; offset += 500) {
+      const requests = duplicateMetadataIds.slice(offset, offset + 500).map((metadataId) => ({
+        deleteDeveloperMetadata: {
+          dataFilter: { developerMetadataLookup: { metadataId } },
+        },
+      }));
+      await this.sheets.spreadsheets.batchUpdate({ spreadsheetId: sheetId, requestBody: { requests } });
     }
 
     const required = this.bindings(fields);

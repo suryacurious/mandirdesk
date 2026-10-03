@@ -29,7 +29,16 @@ test("Google ledger adds missing column metadata and follows it after columns mo
   const fakeSheets = {
     spreadsheets: {
       get: async () => ({ data: { sheets: [{ properties: { sheetId: 0, title: config.google.tabs.receipts, gridProperties: { columnCount: 26 } } }] } }),
-      developerMetadata: { search: async () => ({ data: { matchedDeveloperMetadata: metadata } }) },
+      // Google omits zero-valued sheetId fields from serialized responses.
+      developerMetadata: { search: async () => ({ data: { matchedDeveloperMetadata: metadata.map(({ developerMetadata }) => ({
+        developerMetadata: {
+          ...developerMetadata,
+          location: { dimensionRange: {
+            ...developerMetadata.location.dimensionRange,
+            sheetId: undefined,
+          } },
+        },
+      })) } }) },
       batchUpdate: async ({ requestBody }: { requestBody: { requests: Array<Record<string, any>> } }) => {
         for (const request of requestBody.requests) {
           if (request.createDeveloperMetadata) metadata.push({ developerMetadata: request.createDeveloperMetadata.developerMetadata });
