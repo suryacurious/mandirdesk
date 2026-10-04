@@ -28,6 +28,7 @@ export class SequenceIdentifier implements Identifier {
 
 export class FakeLedger implements Ledger {
   createCount = 0;
+  findFolderCount = 0;
   appendCount = 0;
   lastReceipt: Receipt | undefined;
   deliveredCount = 0;
@@ -37,6 +38,7 @@ export class FakeLedger implements Ledger {
     this.createCount += 1;
     return { sheetId: "sheet-1", driveFolderId: "folder-1" };
   }
+  async findLedgerFolderId(): Promise<string> { this.findFolderCount += 1; return "folder-existing"; }
   async appendReceiptIfAbsent(_temple: Temple, receipt: Receipt): Promise<void> {
     this.appendCount += 1;
     this.lastReceipt = receipt;

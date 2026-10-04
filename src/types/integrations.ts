@@ -2,6 +2,7 @@ import type { LedgerSnapshot, Receipt, ReceiptFieldDefinition, ReceiptFieldValue
 
 export interface Ledger {
   createTempleLedger(temple: Temple, fields: ReceiptFieldDefinition[]): Promise<{ sheetId: string; driveFolderId: string }>;
+  findLedgerFolderId(temple: Temple): Promise<string>;
   appendReceiptIfAbsent(temple: Temple, receipt: Receipt): Promise<void>;
   markDelivered(temple: Temple, receiptCode: string): Promise<void>;
   synchronizeSchema(temple: Temple): Promise<void>;

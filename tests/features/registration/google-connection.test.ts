@@ -94,6 +94,40 @@ test("Google reconnect replaces a configured Sheet that no longer exists", async
   assert.equal(await tokens.get(source.id), "refresh-token");
 });
 
+test("Google reconnect replaces a missing legacy Sheet when folder backfill finds the 404", async () => {
+  const temples = new MemoryTempleRepository();
+  const source = templeFixture();
+  delete source.driveFolderId;
+  await temples.create(source);
+  const tokens = new MemoryGoogleTokenVault();
+  let replacementCount = 0;
+  const oauth = authorization({
+    templeId: source.id, groupChatId: source.groupChatId,
+    email: source.ownerEmail, refreshToken: "refresh-token",
+  });
+  const service = new GoogleConnection(
+    temples,
+    tokens,
+    {
+      completeGoogleSetup: async () => { throw new GoogleSheetNotFoundError(); },
+      replaceGoogleSetup: async () => {
+        replacementCount += 1;
+        source.sheetId = "replacement-sheet";
+        source.driveFolderId = "replacement-folder";
+        return source;
+      },
+    } as never,
+    oauth.fake,
+    { verify: async () => undefined },
+  );
+
+  const result = await service.complete("code", "state");
+
+  assert.equal(result.sheetId, "replacement-sheet");
+  assert.equal(result.driveFolderId, "replacement-folder");
+  assert.equal(replacementCount, 1);
+});
+
 test("disconnect revokes Google authorization before deleting its stored token", async () => {
   const temples = new MemoryTempleRepository();
   const source = templeFixture();

@@ -72,6 +72,14 @@ export class GoogleLedgerClient {
     return { sheetId, driveFolderId };
   }
 
+  async findLedgerFolderId(sheetId: string): Promise<string> {
+    await this.authSession.ready();
+    const response = await this.drive.files.get({ fileId: sheetId, fields: "parents" });
+    const driveFolderId = response.data.parents?.[0];
+    if (!driveFolderId) throw new Error("The configured Google Sheet is not stored inside a Drive folder");
+    return driveFolderId;
+  }
+
   private async configureSpreadsheet(sheetId: string): Promise<void> {
     await this.sheets.spreadsheets.batchUpdate({
       spreadsheetId: sheetId,
@@ -413,6 +421,15 @@ export class GoogleLedger implements Ledger, GoogleLedgerAccess {
 
   async createTempleLedger(temple: Temple, fields: ReceiptFieldDefinition[]): Promise<{ sheetId: string; driveFolderId: string }> {
     return this.run(temple, (client) => client.createTempleLedger(temple.name, fields));
+  }
+  async findLedgerFolderId(temple: Temple): Promise<string> {
+    try {
+      return await this.run(temple, (client) => client.findLedgerFolderId(temple.sheetId));
+    } catch (error) {
+      if (error instanceof GoogleAuthorizationRequiredError) throw error;
+      if (isGoogleResourceNotFound(error)) throw new GoogleSheetNotFoundError(error);
+      throw error;
+    }
   }
   appendReceiptIfAbsent(temple: Temple, receipt: Receipt): Promise<void> { return this.run(temple, (client) => client.appendReceiptIfAbsent(temple, receipt)); }
   markDelivered(temple: Temple, receiptCode: string): Promise<void> { return this.run(temple, (client) => client.markDelivered(temple, receiptCode)); }

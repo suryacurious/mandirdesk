@@ -38,7 +38,13 @@ export class Registration {
   }
 
   async completeGoogleSetup(temple: Temple): Promise<Temple> {
-    if (temple.sheetId) return temple;
+    if (temple.sheetId) {
+      if (!temple.driveFolderId) {
+        temple.driveFolderId = await this.ledger.findLedgerFolderId(temple);
+        await this.temples.update(temple);
+      }
+      return temple;
+    }
     return this.replaceGoogleSetup(temple);
   }
 

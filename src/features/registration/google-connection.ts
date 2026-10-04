@@ -55,8 +55,9 @@ export class GoogleConnection {
     const needsFirstLedger = !temple.sheetId;
     await this.tokens.put(temple.id, result.refreshToken);
     try {
-      let connected = await this.registration.completeGoogleSetup(temple);
+      let connected = temple;
       try {
+        connected = await this.registration.completeGoogleSetup(temple);
         await this.access.verify(connected);
       } catch (error) {
         if (!(error instanceof GoogleSheetNotFoundError)) throw error;

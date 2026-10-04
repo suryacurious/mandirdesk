@@ -9,6 +9,15 @@ import { templeFixture } from "../../support/fixtures";
 
 const config = readConfig();
 
+test("Google ledger resolves the parent folder of an existing Sheet", async () => {
+  const ledger = new GoogleLedgerClient(config.google, config.app.timezone, "token", async () => undefined);
+  Object.defineProperty(ledger, "drive", { value: {
+    files: { get: async () => ({ data: { parents: ["folder-existing"] } }) },
+  } });
+
+  assert.equal(await ledger.findLedgerFolderId("sheet-existing"), "folder-existing");
+});
+
 test("Google ledger adds missing column metadata and follows it after columns move", async () => {
   const fields = cloneSchema(config.defaults.receiptFields).fields;
   const headers = Array.from<string>({ length: 16 }).fill("");
