@@ -47,7 +47,7 @@ Additional naming and organization decisions:
 - Production and test config must have the same typed shape.
 - Centralize MongoDB, Google, OpenRouter/Gemini, Telegram, timezone, receipt-field, and Sheet metadata configuration.
 - Keep genuine domain invariants in domain/service code rather than pretending they are deployment configuration.
-- Adapters receive config through constructors.
+- Adapters normally receive config through constructors. The Mongo connection singleton is the narrow exception: its zero-argument `shared()` factory reads only URI and database name from central config.
 - Use npm, not pnpm.
 - Keep one npm lockfile.
 - Secrets must never be committed, printed in application logs, or embedded in source.
@@ -202,7 +202,11 @@ Provider decisions made in sequence:
 - All operational dates use IST (`Asia/Kolkata`).
 - IST is the timezone, not the currency.
 - Money is shown in INR using `₹`.
-- `/status` shows the selected day's Cash, UPI, and total.
+- Number fields accept positive values, zero, and negative values. Expenses are entered as negative Amount values; they do not use a second field or document shape.
+- OCR preserves a leading sign while continuing to normalize printed positive notation such as `₹951/-`.
+- `/status` shows Income (sum of positive values), Expenses (signed sum of negative values), and Total (`Income + Expenses`) for the selected day, seven-day period, and all time.
+- Cash and UPI are signed net breakdowns and therefore include negative expenses in their payment mode.
+- Negative currency renders as `-₹value`, not `₹-value`.
 - `/status` includes a graph of the last seven days.
 - `/status` includes the seven-day total.
 - Users can select a day from the seven-day period to inspect its totals.
@@ -217,7 +221,9 @@ Provider decisions made in sequence:
 - Collections include temples, receipt drafts, receipts, conversation state, receipt views, and registration reservations.
 - Add unique indexes for group IDs, temple IDs, draft IDs, registration reservations, and `(templeId, receiptCode)` where applicable.
 - Do not create TTL indexes or scheduled deletion.
-- Reuse a Mongo client per warm Vercel instance and support Vercel pool suspension.
+- MongoDB is the only process singleton. `MongoDatabase.shared()` takes no arguments, reads only URI/database name from central config, and holds no group, temple, repository, or collection state.
+- Reuse one lazy Mongo connection promise and client pool per warm Vercel process, including concurrent first use, and support Vercel pool suspension. Separate serverless processes necessarily have separate pools.
+- HTTP handlers do not close the shared pool after each request. Repositories and the rest of the application graph are not singletons.
 - The health endpoint checks Mongo without exposing secrets.
 - A full-access health check may create and delete a temporary test Sheet.
 
@@ -235,6 +241,9 @@ Provider decisions made in sequence:
 - Registration reservations do not expire automatically.
 - Existing Sheets retain historical rows and columns.
 - Dynamic configured fields add stable Sheet columns.
+- Every Sheet-dependent operation requires a token that can access the exact stored Sheet ID; token presence alone is insufficient.
+- OAuth failures and an inaccessible configured Sheet remove the unusable encrypted token and lock the group. Stored Sheet/folder identifiers remain for recovery through `/reconnect`.
+- Every token-vault write or delete owns Telegram command synchronization. Callers must not duplicate token mutation and menu refresh logic.
 - Save `Added By` with each confirmed entry.
 
 ### Authentication decisions and reversals
@@ -296,13 +305,6 @@ The later OAuth decision supersedes the temporary service-account implementation
 - Link the home page to the Telegram bot.
 - Update the Telegram bot profile picture with the logo.
 - Avoid excessive empty space on the home page and in bot messages.
-
-## Current unresolved issue
-
-- A receipt was reported as not being saved.
-- No diagnosis or code fix was completed before this decision document was requested.
-- Investigation should resume with production confirmation logs, the latest draft state, Google Sheet append behavior, Mongo receipt persistence, and deployed revision verification.
-- Any fix must preserve atomic confirmation and idempotent Sheet writes.
 
 ## Decision precedence
 

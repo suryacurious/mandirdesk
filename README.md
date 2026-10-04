@@ -9,7 +9,7 @@ All operational dates use Indian Standard Time (`Asia/Kolkata`). MongoDB stores 
 | Group state | Members | Current Telegram group admins |
 |---|---|---|
 | Unregistered | `/help` | `/help`, `/register` |
-| Registered, Google authorization needed | No commands | `/reconnect` |
+| Registered, Google authorization needed | `/help` | `/help`, `/reconnect` |
 | Connected | `/help`, `/adddetails`, `/addphoto`, `/status`, `/query` | Member commands plus `/settings`, `/disconnect` |
 
 There is no group `/start`, `/addquick`, or `/cancel`. Starting `/adddetails` or `/addphoto` replaces that user’s previous receipt flow in that group. Prompts use Telegram force replies; unrelated group messages and bare photos are ignored.
@@ -21,9 +21,10 @@ Private `/start <payload>` opens a receipt from a QR or deep link. `/start` with
 ## Receipt behavior
 
 - `/adddetails` asks for active fields in the temple’s configured order. Optional fields may be skipped.
+- Number fields accept signed decimal values, including zero. Enter income/collections as a positive amount and expenses as a negative amount; OCR preserves a leading sign while still accepting printed money notation such as `₹951/-`.
 - Default receipt fields are defined in `config/default.json` under `defaults.receiptFields`, including their type, required/skippable state, prompt order, OCR hint, and stable Sheet column. Duration and Reason are optional defaults.
 - `/addphoto` builds the OCR prompt from the temple’s current field schema. Partial output is accepted. Network errors, invalid JSON, and unreadable photos produce an editable empty review instead of ending the flow.
-- `/status` shows the selected day’s Cash, UPI, and total collections in INR, a seven-day bar graph and total, all-time totals, and buttons for inspecting each day. Day boundaries use the configured IST timezone. The Sheet Dashboard also contains Today and All Time columns.
+- `/status` shows Income (the sum of positive amounts), Expenses (the sum of negative amounts), and net Total (`Income + Expenses`) for the selected day, seven-day period, and all time. Cash and UPI remain signed net breakdowns. Values use INR formatting, and day boundaries use the configured IST timezone. The Sheet Dashboard also contains Today and All Time columns.
 - `/query <question>` answers immediately. Plain `/query` sends a force-reply prompt and answers the user's reply. Both forms send the current receipt ledger and that one question to Gemini, with OpenRouter as fallback. Each invocation is stateless; no query history is stored or sent, and the system prompt forbids follow-up questions.
 - Every draft snapshots its schema version. Later field changes do not change existing drafts or receipts.
 - Amount and Payment Mode remain active so totals and Sheet formulas keep working, but their project-level required setting can be overridden per group. Admins may add uniquely named fields, edit unique choice options, rename, require, deactivate, reactivate, reorder, and delete custom fields with `/settings`.
@@ -107,7 +108,7 @@ Live provider and deployment verification is isolated under `verification/live`.
 
 ## Vercel Hobby or Railway
 
-Vercel Hobby can run this design for a personal, low-volume deployment. The webhook passes Telegram file IDs rather than uploading receipt images through Vercel, so the 4.5 MB function request limit is not a receipt-image limit. The function is configured for a 300-second maximum and creates an isolated application/database client for each invocation.
+Vercel Hobby can run this design for a personal, low-volume deployment. The webhook passes Telegram file IDs rather than uploading receipt images through Vercel, so the 4.5 MB function request limit is not a receipt-image limit. The function is configured for a 300-second maximum. Each warm serverless process reuses one lazy MongoDB connection pool; separate Vercel processes still have separate pools.
 
 Hobby is intended for personal, non-commercial use. Use Vercel Pro or Railway when the deployment is an official organization service, needs paid support, or outgrows Hobby quotas. Railway Hobby currently has a monthly minimum charge. See [Vercel function limits](https://vercel.com/docs/functions/limitations), [Vercel Hobby terms and limits](https://vercel.com/docs/plans/hobby), and [Railway plans](https://docs.railway.com/pricing/plans).
 

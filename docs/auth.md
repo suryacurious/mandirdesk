@@ -69,9 +69,11 @@ Rotating the encryption key does not revoke a refresh token that an attacker alr
 
 Google access tokens remain short-lived and are refreshed automatically from the stored refresh token by the Google client library. If Google returns a rotated refresh token, MandirDesk persists it back into the same encrypted group record.
 
-Application, database, bot, OAuth, and Google API clients are created independently for each serverless request or operation. There is no process-wide singleton token cache. Each ledger operation loads that group’s encrypted token and creates a fresh Google client, preventing one group’s credential or client failure from spreading through shared mutable state.
+There is no process-wide singleton token cache. Each ledger operation loads that group’s encrypted token and creates a fresh Google client, preventing one group’s credential or client failure from spreading through shared mutable state.
 
-Missing tokens and Google `invalid_grant` responses lock the group and require reauthorization. A credential-store outage is reported as a temporary service problem instead of falsely claiming that the administrator must reauthorize.
+MongoDB is the deliberate exception: one lazy `MongoDatabase` singleton owns one connection promise and pool per warm process. `MongoDatabase.shared()` reads only URI and database name from central configuration; it accepts no group, temple, collection, or repository arguments. Repositories and application dependencies remain ordinary objects that share this connection. Concurrent first use awaits the same promise, HTTP handlers do not close the pool after each request, and Vercel may suspend it through `attachDatabasePool`. This does not create one connection across the whole deployment—separate serverless processes still own separate pools.
+
+Missing tokens, Google authorization failures, and failure to access the exact configured Sheet lock the group and require recovery. A token that cannot access the configured Sheet is removed from the encrypted vault, and that vault update refreshes Telegram commands to the locked state. The stored Sheet/folder IDs are retained so `/reconnect` resumes the same ledger rather than creating another. A credential-store outage is reported as a temporary service problem instead of falsely claiming that the administrator must reauthorize.
 
 ## OAuth scopes
 

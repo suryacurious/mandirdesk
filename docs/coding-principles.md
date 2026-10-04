@@ -79,6 +79,8 @@ Do not create generic `contracts.ts`, `manager.ts`, `utils.ts`, or a large `cont
 
 `AppDependencies` is wiring, not a service locator for feature code. A feature constructor receives only the capabilities it actually uses.
 
+The only process singleton is the MongoDB connection manager. `MongoDatabase.shared()` reads URI and database name from central configuration and owns one lazy, concurrent-safe pool per warm process. It must not accept or retain group, temple, repository, or collection state. Repositories and the application graph remain ordinary constructed objects. Never close the shared pool at the end of an HTTP request; separate live/manual processes may close it when they terminate.
+
 ## File placement test
 
 When adding code, ask these questions in order:

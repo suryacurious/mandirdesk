@@ -50,6 +50,7 @@ tests/
     google/
     mongo/
   telegram/
+  types/
   support/
 ```
 
@@ -78,7 +79,7 @@ This is defense in depth: dependency injection makes tests deterministic, and th
 - settings field creation;
 - settings field editing.
 
-The same wiring suite also covers help and access middleware, status callbacks, confirmation, QR retry, private receipt delivery, Google disconnect/reconnect, and supergroup upgrade handling. Assertions inspect user-visible replies, callback payloads, sent photos, and resulting in-memory state.
+The same wiring suite also covers help and access middleware, signed amount entry, status callbacks, confirmation, QR retry, private receipt delivery, Google disconnect/reconnect, and supergroup upgrade handling. Assertions inspect user-visible replies, callback payloads, sent photos, and resulting in-memory state.
 
 The simulator is not production code and has no runtime consumer. It was moved under `tests/support` to make that boundary explicit.
 
@@ -112,5 +113,8 @@ Run `npm run verify:live` only when a real integration check is intended. Never 
 - Dead one-time setup scripts and empty migration folders were removed after their callers moved.
 - Google authentication is per-group user OAuth. There is no service-account mode or global refresh-token environment variable.
 - `GOOGLE_REDIRECT_URI` is read from configuration when present; otherwise the application derives `/api/google-oauth` from `APP_BASE_URL`.
+- Number validation accepts positive, zero, and negative values. Status tests prove positive income plus signed negative expenses equals the net total, and the Telegram simulator proves a negative value traverses the real guided flow.
+- Google access verification targets the configured Sheet. Tests prove an inaccessible Sheet invalidates its token; vault tests separately prove every token write/delete refreshes command state.
+- MongoDB is the only process singleton. It lazily reads URI/database name from central config and shares one concurrent-safe connection promise per warm process. Repositories, feature operations, Telegram objects, OAuth clients, and group state are not singletons.
 - Existing commands, callback payloads, messages, conversation names, storage keys, HTTP paths, MongoDB document shapes, Google write order, AI prompts, and configuration keys retained by the OAuth design remain compatibility contracts.
 - If a future requirement contradicts one of these decisions, stop and resolve the contradiction explicitly instead of silently choosing one side.

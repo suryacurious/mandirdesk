@@ -103,9 +103,16 @@ Changing the configured administrator email is intentionally deferred. When impl
 
 ## Totals and status
 
-`/status` supports both recent activity and totals for the complete ledger. It reports the selected IST day’s Cash, UPI, and grand total, a seven-day graph and period total, and all-time Cash, UPI, and grand totals.
+`/status` supports both recent activity and totals for the complete ledger. Every selected-day, seven-day, and all-time section reports:
 
-Date boundaries use the configured `Asia/Kolkata` timezone. Day buttons allow inspection of each reported date.
+- Income: the sum of amounts greater than zero;
+- Expenses: the signed sum of amounts less than zero;
+- Total: `Income + Expenses`;
+- Cash and UPI: signed net totals for each payment mode.
+
+Negative currency is rendered with the sign before the symbol, for example `-₹450`. The seven-day graph uses the net daily total and day buttons allow inspection of each reported date.
+
+Date boundaries use the configured `Asia/Kolkata` timezone. No new receipt or MongoDB document shape is introduced: expenses use the existing numeric Amount field.
 
 ## `/query`
 

@@ -37,12 +37,12 @@ Administrators can define these field types:
 
 - **Text** — accepts free-form information, such as a reason or note.
 - **Date** — uses the existing calendar/date-selection experience.
-- **Number** — accepts positive numeric input only, using the amount-style validation.
+- **Number** — accepts signed decimal input, including positive values, zero, and negative values. Amount uses negative values for expenses.
 - **Allowed options** — displays configured buttons, like the existing Cash/UPI selection.
 
 Type selection uses buttons rather than requiring users to type internal type names. Existing fields expose a `Change field type` action. Allowed-option values must be non-empty and unique without regard to case.
 
-Guided user input for Number fields rejects mixed text. OCR remains tolerant of printed currency notation such as `₹951/-` and normalizes it to a number.
+Guided user input for Number fields rejects mixed text but does not impose a positivity rule. OCR preserves a leading `-` or `+`, remains tolerant of printed currency notation such as `₹951/-`, and normalizes that notation to a number without mistaking the printed `/-` suffix for a negative sign.
 
 ## Uniqueness and deletion
 

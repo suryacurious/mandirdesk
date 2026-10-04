@@ -11,7 +11,7 @@ MandirDesk uses one Google OAuth authorization per Telegram group. The configure
 5. MandirDesk encrypts the refresh token, creates a `MandirDesk` folder and ledger for first-time setup, and unlocks the group.
 6. Later `/reconnect` operations retain the existing folder and Sheet IDs. They do not create another ledger.
 
-When the credential is missing or Google reports `invalid_grant`, every group action is locked. Only current Telegram administrators can see and use `/reconnect`; other users are told to ask an administrator. Interactive keyboards and saved conversation state are removed when a locked action is attempted.
+Before a Sheet-dependent group action, MandirDesk verifies that the stored token can open the exact configured Sheet ID. A missing credential, an OAuth failure such as `invalid_grant`, or an inaccessible configured Sheet locks every normal action. An unusable token is removed from the encrypted vault. Vault deletion centrally refreshes the Telegram commands to the locked state, so callers do not pair token updates and command synchronization in multiple places. If the Sheet was deleted or unshared, restore/share it and then run `/reconnect`, because the old token has already been invalidated locally. Only current Telegram administrators can use `/reconnect`; other users are told to ask an administrator. Interactive keyboards and saved conversation state are removed when a locked action is attempted.
 
 `/disconnect` is administrator-only. It calls Google's token revocation endpoint and then removes the encrypted local credential. It deliberately retains the existing folder and Sheet IDs so a later `/reconnect` resumes the same ledger.
 
@@ -40,7 +40,7 @@ Telegram bot tokens and webhook secrets are not encryption keys and must not be 
 
 ## Google scopes and compromise response
 
-MandirDesk requests identity, email, Sheets, and `drive.file` scopes. `drive.file` limits Drive access to files created by MandirDesk or explicitly opened with it; the app does not request access to the user's entire Drive.
+MandirDesk requests identity, email, and `drive.file` scopes. `drive.file` limits Drive access to files created by MandirDesk or explicitly opened with it; the app does not request access to the user's entire Drive or the broad Sheets scope.
 
 If a plaintext refresh token is exposed, rotating the AES key does not invalidate that stolen token. Revoke it using either:
 
