@@ -32,7 +32,7 @@ export function requireAllowedAction(deps: BotDependencies, policy = new AccessP
     if (!temple) {
       const isCommand = ctx.msg?.text?.trim().startsWith("/") ?? false;
       if (isCommand || ctx.callbackQuery) {
-        await deps.commandMenu.syncGroup(String(ctx.chat.id)).catch(() => undefined);
+        await deps.commandMenu.syncGroup(String(ctx.chat.id), "unregistered").catch(() => undefined);
       }
       await next();
       return;
@@ -64,7 +64,7 @@ export function requireAllowedAction(deps: BotDependencies, policy = new AccessP
         : "use_bot";
     if (policy.allows(role, action, locks)) { await next(); return; }
 
-    await deps.commandMenu.syncGroup(String(ctx.chat.id)).catch(() => undefined);
+    await deps.commandMenu.syncGroup(String(ctx.chat.id), "locked").catch(() => undefined);
     await deps.conversations.delete(`${ctx.chat.id}:${ctx.from.id}`).catch(() => undefined);
     if (ctx.callbackQuery) {
       const messageId = ctx.callbackQuery.message?.message_id;

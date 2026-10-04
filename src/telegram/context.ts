@@ -52,10 +52,10 @@ export class GroupContext extends BotContext {
     await this.deps.commandMenu.clearMemberOverride(this.chatId, this.userId).catch((error: unknown) => {
       console.error("Telegram member command menu refresh failed", error instanceof Error ? error.message : "unknown error");
     });
-    await this.deps.commandMenu.syncGroup(this.chatId).catch((error: unknown) => {
-      console.error("Telegram command menu refresh failed", error instanceof Error ? error.message : "unknown error");
-    });
     if (!temple) {
+      await this.deps.commandMenu.syncGroup(this.chatId, "unregistered").catch((error: unknown) => {
+        console.error("Telegram command menu refresh failed", error instanceof Error ? error.message : "unknown error");
+      });
       const keyboard = commandPanelKeyboard("unregistered", admin);
       return this.reply(commandPanelText("unregistered", admin), { ...(keyboard ? { reply_markup: keyboard } : {}) });
     }
@@ -66,6 +66,9 @@ export class GroupContext extends BotContext {
       throw error;
     }
     const state = connected ? "connected" : "locked";
+    await this.deps.commandMenu.syncGroup(this.chatId, state).catch((error: unknown) => {
+      console.error("Telegram command menu refresh failed", error instanceof Error ? error.message : "unknown error");
+    });
     const keyboard = commandPanelKeyboard(state, admin);
     return this.reply(commandPanelText(state, admin), { ...(keyboard ? { reply_markup: keyboard } : {}) });
   }
@@ -95,7 +98,7 @@ export class GroupContext extends BotContext {
     const temple = await this.temple();
     if (!temple) return this.reply("This group is not registered.");
     await this.deps.googleLogin.disconnect(temple.id);
-    await this.deps.commandMenu.syncGroup(this.chatId).catch(() => undefined);
+    await this.deps.commandMenu.syncGroup(this.chatId, "locked").catch(() => undefined);
     return this.reply(commandPanelText("locked", true), { reply_markup: commandPanelKeyboard("locked", true)! });
   }
 

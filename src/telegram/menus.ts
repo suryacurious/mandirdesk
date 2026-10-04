@@ -1,10 +1,21 @@
 import type { Api } from "grammy";
 
 const HELP_COMMAND = { command: "help", description: "Available commands" } as const;
-export const STABLE_GROUP_COMMANDS = [HELP_COMMAND] as const;
+const REGISTER_COMMAND = { command: "register", description: "Register this temple group" } as const;
+const RECONNECT_COMMAND = { command: "reconnect", description: "Authorize the group’s Google account" } as const;
+const SETTINGS_COMMAND = { command: "settings", description: "Receipt fields and ledger" } as const;
+const DISCONNECT_COMMAND = { command: "disconnect", description: "Revoke Google access" } as const;
+export const REGISTERED_PUBLIC_COMMANDS = [
+  HELP_COMMAND,
+  { command: "adddetails", description: "Guided receipt entry" },
+  { command: "addphoto", description: "Read a receipt photo" },
+  { command: "status", description: "Daily totals and 7-day graph" },
+  { command: "query", description: "Ask a question about the ledger" },
+] as const;
+export type GroupMenuState = "unregistered" | "locked" | "connected";
 
 export interface CommandMenu {
-  syncGroup(groupChatId: string): Promise<void>;
+  syncGroup(groupChatId: string, state: GroupMenuState): Promise<void>;
   clearMemberOverride(groupChatId: string, userId: string): Promise<void>;
 }
 
@@ -15,11 +26,15 @@ export class TelegramCommandMenu implements CommandMenu {
     return syncGlobalCommands(this.api);
   }
 
-  async syncGroup(groupChatId: string): Promise<void> {
+  async syncGroup(groupChatId: string, state: GroupMenuState): Promise<void> {
     const chatId = Number(groupChatId);
+    const memberCommands = state === "connected" ? REGISTERED_PUBLIC_COMMANDS : [HELP_COMMAND];
+    const administratorCommands = state === "connected"
+      ? [...REGISTERED_PUBLIC_COMMANDS, SETTINGS_COMMAND, DISCONNECT_COMMAND]
+      : state === "locked" ? [HELP_COMMAND, RECONNECT_COMMAND] : [HELP_COMMAND, REGISTER_COMMAND];
     await Promise.all([
-      this.api.setMyCommands(STABLE_GROUP_COMMANDS, { scope: { type: "chat", chat_id: chatId } }),
-      this.api.setMyCommands(STABLE_GROUP_COMMANDS, {
+      this.api.setMyCommands(memberCommands, { scope: { type: "chat", chat_id: chatId } }),
+      this.api.setMyCommands(administratorCommands, {
         scope: { type: "chat_administrators", chat_id: chatId },
       }),
     ]);
@@ -51,8 +66,8 @@ export async function syncGlobalCommands(api: Api): Promise<void> {
       },
       for_channels: false,
     }),
-    api.setMyCommands(STABLE_GROUP_COMMANDS, { scope: { type: "all_group_chats" } }),
-    api.setMyCommands(STABLE_GROUP_COMMANDS, { scope: { type: "all_chat_administrators" } }),
+    api.setMyCommands([HELP_COMMAND], { scope: { type: "all_group_chats" } }),
+    api.setMyCommands([HELP_COMMAND, REGISTER_COMMAND], { scope: { type: "all_chat_administrators" } }),
     api.setMyCommands([], { scope: { type: "all_private_chats" } }),
   ]);
 }

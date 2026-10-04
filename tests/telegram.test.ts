@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import type { BotDependencies } from "../src/telegram/dependencies.js";
 import { BotContext, GroupContext, PrivateContext, type AppContext } from "../src/telegram/context.js";
-import { STABLE_GROUP_COMMANDS, TelegramCommandMenu } from "../src/telegram/menus.js";
+import { REGISTERED_PUBLIC_COMMANDS, TelegramCommandMenu } from "../src/telegram/menus.js";
 import type { ReceiptDraft } from "../src/types/receipt.js";
 import { parseReceiptPayload, receiptPayload } from "../src/integrations/qr.js";
 import { staleConversationSkip } from "../src/telegram/callbacks.js";
@@ -214,10 +214,10 @@ test("completed conversation Skip callbacks are recognized for keyboard cleanup"
   assert.doesNotMatch("field_choice:paymentMode:0", staleConversationSkip);
 });
 
-test("slash menu stays stable while the live command panel follows state and role", () => {
+test("live command panel follows state and role", () => {
   const callbacks = (keyboard: ReturnType<typeof commandPanelKeyboard>) => keyboard?.inline_keyboard.flat()
     .map((button) => "callback_data" in button ? button.callback_data : undefined);
-  assert.deepEqual(STABLE_GROUP_COMMANDS.map(({ command }) => command), ["help"]);
+  assert.deepEqual(REGISTERED_PUBLIC_COMMANDS.map(({ command }) => command), ["help", "adddetails", "addphoto", "status", "query"]);
   assert.equal(commandPanelKeyboard("unregistered", false), undefined);
   assert.deepEqual(callbacks(commandPanelKeyboard("unregistered", true)), ["menu:register"]);
   assert.deepEqual(callbacks(commandPanelKeyboard("locked", true)), ["menu:reconnect"]);
@@ -229,7 +229,7 @@ test("slash menu stays stable while the live command panel follows state and rol
   ]);
 });
 
-test("group menu synchronization pins both Telegram scopes to help", async () => {
+test("group menu refresh respects registration, authorization, and Telegram role", async () => {
   const calls: Array<{ commands: readonly { command: string }[]; scope: { type: string; chat_id?: number } }> = [];
   const api = {
     setMyCommands: async (commands: readonly { command: string }[], options: { scope: { type: string; chat_id?: number } }) => {
@@ -237,13 +237,21 @@ test("group menu synchronization pins both Telegram scopes to help", async () =>
       return true;
     },
   };
-  await new TelegramCommandMenu(api as never).syncGroup("-5518491624");
-  assert.deepEqual(calls.map(({ scope }) => scope), [
-    { type: "chat", chat_id: -5518491624 },
-    { type: "chat_administrators", chat_id: -5518491624 },
+  const menu = new TelegramCommandMenu(api as never);
+  const commandNames = (index: number) => calls[index]?.commands.map(({ command }) => command);
+  await menu.syncGroup("-5518491624", "unregistered");
+  assert.deepEqual(commandNames(0), ["help"]);
+  assert.deepEqual(commandNames(1), ["help", "register"]);
+  await menu.syncGroup("-5518491624", "locked");
+  assert.deepEqual(commandNames(2), ["help"]);
+  assert.deepEqual(commandNames(3), ["help", "reconnect"]);
+  await menu.syncGroup("-5518491624", "connected");
+  assert.deepEqual(commandNames(4), ["help", "adddetails", "addphoto", "status", "query"]);
+  assert.deepEqual(commandNames(5), ["help", "adddetails", "addphoto", "status", "query", "settings", "disconnect"]);
+  assert.ok(calls.every(({ scope }) => scope.chat_id === -5518491624));
+  assert.deepEqual(calls.map(({ scope }) => scope.type), [
+    "chat", "chat_administrators", "chat", "chat_administrators", "chat", "chat_administrators",
   ]);
-  assert.deepEqual(calls[0]?.commands.map(({ command }) => command), ["help"]);
-  assert.deepEqual(calls[1]?.commands.map(({ command }) => command), ["help"]);
 });
 
 test("legacy member command overrides are cleared so group scopes apply", async () => {
