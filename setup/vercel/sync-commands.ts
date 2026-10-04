@@ -1,7 +1,7 @@
 import { Api, GrammyError } from "grammy";
-import { loadConfig } from "../../src/load-config.js";
-import { createApplication } from "../../src/services/container.js";
-import { TelegramCommandMenu } from "../../src/telegram/menus.js";
+import { loadConfig } from "../../src/config";
+import { createApplication } from "../../src/app";
+import { TelegramCommandMenu } from "../../src/telegram/command-menu";
 
 const appConfig = loadConfig();
 const application = createApplication(appConfig);
@@ -9,7 +9,7 @@ const api = new Api(appConfig.telegram.botToken);
 const commandMenu = new TelegramCommandMenu(api);
 
 try {
-  await application.database.ensureIndexes();
+  await application.database.ensureIndexes(appConfig.mongo.collections);
   await commandMenu.syncGlobal();
   let synchronized = 0;
   let inaccessible = 0;

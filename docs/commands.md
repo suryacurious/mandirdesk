@@ -22,7 +22,7 @@ Private `/start <payload>` opens a receipt QR/deep link. Plain private `/start` 
 
 ## Role-aware Telegram command scopes
 
-MandirDesk continues to send `setMyCommands` refreshes after registration, reconnection, disconnection, group admission, group migration, `/help`, and migration synchronization. `/help` remains a textual guide and a backup entry point; it was not converted into a button-only interface.
+MandirDesk continues to send `setMyCommands` refreshes after registration, reconnection, disconnection, group admission, a Telegram basic-group-to-supergroup upgrade, `/help`, and command synchronization. `/help` remains a textual guide and a backup entry point; it was not converted into a button-only interface.
 
 The refreshed slash-command scopes must always respect both group state and the sender’s Telegram role:
 
@@ -69,7 +69,7 @@ The access policy allows `/help` while Google is locked so it can provide recove
 
 Only a current Telegram administrator may run `/register` or `/reconnect`. Registration asks for the temple name and exactly one Google email address, saves the group before creating a Sheet, refreshes the locked command scopes, and immediately sends the shared Google authorization button.
 
-`/reconnect` uses the same authorization service and callback as registration. It must reuse stored Sheet and folder IDs. A different Google account is rejected before its token is stored.
+`/reconnect` uses the same authorization service and callback as registration. It reuses the stored Sheet and folder IDs when the Sheet still exists. If Google confirms that the stored Sheet no longer exists or is inaccessible to the reconnected account, MandirDesk creates a replacement folder and ledger and persists their IDs. A different Google account is rejected before its token is stored. Replacement does not copy historical MongoDB receipts into the new Sheet.
 
 Only a current administrator may run `/disconnect`. It revokes the Google refresh token before deleting the encrypted local token and then refreshes the group into its locked command state.
 
@@ -103,9 +103,16 @@ Changing the configured administrator email is intentionally deferred. When impl
 
 ## Totals and status
 
-`/status` supports both recent activity and totals for the complete ledger. It reports the selected IST day’s Cash, UPI, and grand total, a seven-day graph and period total, and all-time Cash, UPI, and grand totals.
+`/status` supports both recent activity and totals for the complete ledger. Every selected-day, seven-day, and all-time section reports:
 
-Date boundaries use the configured `Asia/Kolkata` timezone. Day buttons allow inspection of each reported date.
+- Income: the sum of amounts greater than zero;
+- Expenses: the signed sum of amounts less than zero;
+- Total: `Income + Expenses`;
+- Cash and UPI: signed net totals for each payment mode.
+
+Negative currency is rendered with the sign before the symbol, for example `-₹450`. The seven-day graph uses the net daily total and day buttons allow inspection of each reported date.
+
+Date boundaries use the configured `Asia/Kolkata` timezone. No new receipt or MongoDB document shape is introduced: expenses use the existing numeric Amount field.
 
 ## `/query`
 

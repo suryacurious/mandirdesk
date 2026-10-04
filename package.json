@@ -1,21 +1,23 @@
 {
   "name": "mandirdesk",
   "version": "1.0.0",
-  "type": "module",
+  "type": "commonjs",
   "description": "Telegram receipt ledger for temple groups",
   "packageManager": "npm@11.6.0",
   "scripts": {
     "dev": "vercel dev",
     "deploy": "vercel deploy --prod",
     "build": "tsc --noEmit",
-    "test": "NODE_ENV=test node --import tsx --test tests/*.test.ts",
-    "typecheck": "tsc --noEmit",
+    "build:runtime": "tsc --project tsconfig.runtime.json",
+    "test": "NODE_ENV=test node --import tsx --import ./tests/support/test-environment.ts --test \"tests/**/*.test.ts\"",
+    "typecheck": "tsc --noEmit && tsc --project tsconfig.tools.json --noEmit",
     "setup": "node --env-file-if-exists=.env.local --import tsx setup/run.ts",
-    "test:integration": "node --env-file=.env.local --import tsx tests/integration/run.ts",
-    "test:integration:query": "node --env-file=.env.local --import tsx tests/integration/ledger-query.ts",
-    "ocr:samples": "node --env-file-if-exists=.env.local --import tsx tests/manual/read-sample-receipts.ts",
-    "smoke:webhook": "node --import tsx tests/manual/smoke-webhook.ts",
-    "playground": "node --env-file-if-exists=.env.local --import tsx playground/index.ts"
+    "verify:live": "node --env-file=.env.local --import tsx verification/live/run.ts",
+    "verify:query": "node --env-file=.env.local --import tsx verification/live/ledger-query.ts",
+    "verify:interactive": "node --env-file-if-exists=.env.local --import tsx verification/live/interactive.ts",
+    "ocr:samples": "node --env-file-if-exists=.env.local --import tsx verification/manual/read-sample-receipts.ts",
+    "smoke:webhook": "node --import tsx verification/manual/smoke-webhook.ts",
+    "smoke:runtime": "npm run build:runtime && NODE_ENV=test node verification/manual/smoke-runtime.cjs"
   },
   "dependencies": {
     "@grammyjs/conversations": "^2.1.1",

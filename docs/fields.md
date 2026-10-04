@@ -37,12 +37,12 @@ Administrators can define these field types:
 
 - **Text** — accepts free-form information, such as a reason or note.
 - **Date** — uses the existing calendar/date-selection experience.
-- **Number** — accepts positive numeric input only, using the amount-style validation.
+- **Number** — accepts signed decimal input, including positive values, zero, and negative values. Amount uses negative values for expenses.
 - **Allowed options** — displays configured buttons, like the existing Cash/UPI selection.
 
 Type selection uses buttons rather than requiring users to type internal type names. Existing fields expose a `Change field type` action. Allowed-option values must be non-empty and unique without regard to case.
 
-Guided user input for Number fields rejects mixed text. OCR remains tolerant of printed currency notation such as `₹951/-` and normalizes it to a number.
+Guided user input for Number fields rejects mixed text but does not impose a positivity rule. OCR preserves a leading `-` or `+`, remains tolerant of printed currency notation such as `₹951/-`, and normalizes that notation to a number without mistaking the printed `/-` suffix for a negative sign.
 
 ## Uniqueness and deletion
 
@@ -196,10 +196,4 @@ The main field metadata/type change was amended and deployed from `master` as co
 
 During the final menu fix, the shared workspace had been switched to `feature/login` and contained unrelated uncommitted login work. That work was preserved. Only the menu fix was moved into an isolated checkout based on the latest remote `master`, tested, pushed, and deployed.
 
-Final verification reported:
-
-- 41 tests passing on the latest `master`.
-- TypeScript compilation passing.
-- Production deployment ready at `https://mandirdesk.vercel.app`.
-- Production health endpoint returning `{"ok":true}`.
-
+That historical deployment was verified at the time it was made. Current local verification and test counts are recorded by `npm run typecheck`, `npm test`, and `npm run smoke:webhook`; this document does not claim that an old branch or deployment is still current.

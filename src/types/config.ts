@@ -1,4 +1,4 @@
-import type { ReceiptFieldDefinition } from "./receipt.js";
+import type { ReceiptFieldDefinition } from "./receipt";
 
 export interface AppConfig {
   app: { timezone: string; baseUrl: string };
@@ -17,15 +17,8 @@ export interface AppConfig {
     };
   };
   google: {
-    /** Legacy migration values; remove after every group has completed /reconnect. */
-    authMode: "oauth" | "service_account";
     clientId: string;
     clientSecret: string;
-    refreshToken: string;
-    serviceAccountEmail: string;
-    serviceAccountPrivateKey: string;
-    delegatedUserEmail: string;
-    driveFolderId: string;
     redirectUri: string;
     scopes: string[];
     tabs: { receipts: string; dashboard: string };

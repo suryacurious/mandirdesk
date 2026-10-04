@@ -1,0 +1,9 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "module": "ESNext",
+    "moduleResolution": "Bundler"
+  },
+  "include": ["src/**/*.ts", "setup/**/*.ts", "verification/**/*.ts"],
+  "exclude": ["node_modules", "dist", ".runtime-smoke", "tests"]
+}

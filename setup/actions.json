@@ -1,8 +1,4 @@
 {
-  "authorize-google": {
-    "description": "Legacy migration helper for obtaining the old global Google refresh token",
-    "file": "onetime/google-authorize.ts"
-  },
   "push-vercel-env": {
     "description": "Interactively update all or selected Vercel Production variables",
     "file": "vercel/push-env.ts"
@@ -14,9 +10,5 @@
   "sync-commands": {
     "description": "Synchronize Telegram command menus for global and registered-group scopes",
     "file": "vercel/sync-commands.ts"
-  },
-  "sync-default-fields": {
-    "description": "Add missing configured receipt fields to existing temples and Sheet headers",
-    "file": "onetime/sync-default-fields.ts"
   }
 }

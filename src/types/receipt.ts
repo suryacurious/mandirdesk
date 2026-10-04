@@ -56,7 +56,13 @@ export interface Receipt {
 }
 
 export interface ReceiptView { templeId: string; receiptCode: string; privateChatId: string; viewedAt: Date }
-export interface DashboardTotals { totalCash: number; totalUpi: number; grandTotal: number }
+export interface DashboardTotals {
+  totalCash: number;
+  totalUpi: number;
+  incomeTotal: number;
+  expenseTotal: number;
+  grandTotal: number;
+}
 export interface DailyTotals { date: string; totals: DashboardTotals }
 export interface StatusReport {
   selected: DailyTotals;

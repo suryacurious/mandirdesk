@@ -20,7 +20,7 @@ Changing the configured administrator email is a future feature. The product mus
 
 ## Registration and reconnection
 
-Registration and reconnection use the same `GoogleLoginService`, OAuth client construction, PKCE implementation, callback, email validation, encrypted token store, and ledger setup method.
+Registration and reconnection use the same `GoogleConnection`, OAuth client construction, PKCE implementation, callback, email validation, encrypted token store, and ledger setup method.
 
 The flow is:
 
@@ -38,14 +38,14 @@ The callback knows the correct group from the encrypted state and verifies that 
 The Production redirect URI is exactly:
 
 ```text
-https://mandirdesk.vercel.app/api/google-oauth
+https://your_domain/api/google-oauth
 ```
 
 It must be registered under **Authorized redirect URIs** on the matching Google OAuth **Web application** client. Scheme, host, path, case, and trailing slash must match exactly. Google’s `flowName=GeneralOAuthFlow` value is an internal Google error-page marker and is not sent by MandirDesk.
 
 ## Existing ledger reuse
 
-First-time authorization creates the MandirDesk folder and spreadsheet. Later `/reconnect` operations retain the stored folder and Sheet IDs and resume the same ledger. Reconnection must never create a second Sheet merely because a token expired or was revoked.
+First-time authorization creates the MandirDesk folder and spreadsheet. Later `/reconnect` operations retain the stored folder and Sheet IDs when Google can still open that Sheet. An expired or revoked token alone never creates a second Sheet. If verification after an exact-account reconnect returns a definitive Google 404, MandirDesk creates a replacement folder and blank ledger and persists their IDs. Existing MongoDB receipt history is not backfilled into that replacement ledger.
 
 ## Token persistence and encryption
 
@@ -69,9 +69,11 @@ Rotating the encryption key does not revoke a refresh token that an attacker alr
 
 Google access tokens remain short-lived and are refreshed automatically from the stored refresh token by the Google client library. If Google returns a rotated refresh token, MandirDesk persists it back into the same encrypted group record.
 
-Application, database, bot, OAuth, and Google API clients are created independently for each serverless request or operation. There is no process-wide singleton token cache. Each ledger operation loads that group’s encrypted token and creates a fresh Google client, preventing one group’s credential or client failure from spreading through shared mutable state.
+There is no process-wide singleton token cache. Each ledger operation loads that group’s encrypted token and creates a fresh Google client, preventing one group’s credential or client failure from spreading through shared mutable state.
 
-Missing tokens and Google `invalid_grant` responses lock the group and require reauthorization. A credential-store outage is reported as a temporary service problem instead of falsely claiming that the administrator must reauthorize.
+MongoDB is the deliberate exception: one lazy `MongoDatabase` singleton owns one connection promise and pool per warm process. `MongoDatabase.shared()` reads only URI and database name from central configuration; it accepts no group, temple, collection, or repository arguments. Repositories and application dependencies remain ordinary objects that share this connection. Concurrent first use awaits the same promise, HTTP handlers do not close the pool after each request, and Vercel may suspend it through `attachDatabasePool`. This does not create one connection across the whole deployment—separate serverless processes still own separate pools.
+
+Missing tokens, Google authorization failures, and a definitive failure to access the exact configured Sheet lock the group and require recovery. The unusable token is removed from the encrypted vault, and that vault update refreshes Telegram commands to the locked state. On `/reconnect`, MandirDesk reuses a Sheet that is still accessible or replaces it after a definitive 404. Rate limits, Google 5xx responses, network failures, and credential-store outages are reported as temporary service problems; they do not delete a valid token or falsely require reauthorization.
 
 ## OAuth scopes
 
@@ -103,13 +105,9 @@ When Google authorization is missing:
 
 Privileged operations such as `/register`, `/reconnect`, `/disconnect`, and `/settings` verify the sender’s current Telegram administrator status during execution. The bot itself does not need to be a Telegram group administrator.
 
-## Deployment and rollback decisions
+## Deployment configuration
 
-The feature was developed and deployed from `feature/login`. Production was intentionally used for test groups, with rollback available through an older known-good deployment or the main branch.
-
-The new cipher key was added to local ignored configuration and Vercel Production without printing or committing it. Existing legacy variables are intentionally retained for quick rollback and later migration cleanup. In particular, do not clean up dead variables during the initial rollout.
-
-Legacy values scheduled for a later cleanup include the global refresh token, old auth-mode and service-account fields, old global Drive folder configuration, and the now-unused bot-admin requirement flag. The current user-OAuth flow still requires the Google client ID, client secret, callback URI or its application-base fallback, MongoDB settings, and token-encryption key.
+The cipher key belongs in local ignored configuration and Vercel Production and must never be printed or committed. The global refresh token, auth-mode, service-account, delegated-user, global Drive-folder, and bot-admin requirement settings have been removed. The user-OAuth flow requires the Google client ID, client secret, exact callback URI, MongoDB settings, and token-encryption key.
 
 ## Verification completed during the session
 
