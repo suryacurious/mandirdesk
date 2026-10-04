@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { isCompletedInteractionError } from "../../src/telegram/middleware/error-handler";
 import type { AppDependencies } from "../../src/dependencies";
 import { BotContext, GroupContext, PrivateContext, type AppContext } from "../../src/telegram/context";
 import { REGISTERED_PUBLIC_COMMANDS, TelegramCommandMenu } from "../../src/telegram/command-menu";
@@ -39,6 +40,12 @@ test("Telegram administrator statuses are explicit", () => {
   assert.equal(isAdministratorStatus("administrator"), true);
   assert.equal(isAdministratorStatus("creator"), true);
   assert.equal(isAdministratorStatus("member"), false);
+});
+
+test("replayed callback and unchanged-message errors are safe to acknowledge", () => {
+  assert.equal(isCompletedInteractionError(new Error("400: Bad Request: query is too old and response timeout expired or query ID is invalid")), true);
+  assert.equal(isCompletedInteractionError({ error: new Error("400: Bad Request: message is not modified") }), true);
+  assert.equal(isCompletedInteractionError(new Error("400: Bad Request: chat not found")), false);
 });
 
 test("bot admission message follows the current group state", () => {

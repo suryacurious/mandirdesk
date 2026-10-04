@@ -3,6 +3,7 @@ import { webhookCallback } from "grammy";
 import { loadConfig } from "../config";
 import { createApplication } from "../app";
 import { createBot } from "../telegram/bot";
+import { isCompletedInteractionError } from "../telegram/middleware/error-handler";
 
 const config = loadConfig();
 
@@ -26,8 +27,10 @@ export default async function handler(request: IncomingMessage, response: Server
   } catch (error) {
     // Never let framework error objects reach the platform logger: grammY's
     // BotError contains the full context, including the API client token.
-    console.error("Telegram webhook failed", error instanceof Error ? error.message : "unknown error");
-    if (!response.headersSent) response.writeHead(500);
+    const completedInteraction = isCompletedInteractionError(error);
+    if (completedInteraction) console.info("Acknowledged replayed Telegram interaction");
+    else console.error("Telegram webhook failed", error instanceof Error ? error.message : "unknown error");
+    if (!response.headersSent) response.writeHead(completedInteraction ? 200 : 500);
     if (!response.writableEnded) response.end();
   } finally {
     await app.database.close().catch(() => undefined);
