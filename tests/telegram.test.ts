@@ -105,7 +105,9 @@ test("help remains useful to every user before registration", async () => {
     commandMenu: { clearMemberOverride: async () => undefined, syncGroup: async () => undefined },
   } as unknown as BotDependencies;
   await (BotContext.from(raw, deps) as GroupContext).help();
-  assert.match(replies[0] ?? "", /Ask a group administrator/);
+  assert.match(replies[0] ?? "", /records temple receipts/);
+  assert.match(replies[0] ?? "", /\/help/);
+  assert.doesNotMatch(replies[0] ?? "", /Use \/register/);
 });
 
 test("receipt deep links preserve identifiers containing underscores", () => {

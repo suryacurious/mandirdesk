@@ -56,8 +56,14 @@ export class GroupContext extends BotContext {
       await this.deps.commandMenu.syncGroup(this.chatId, "unregistered").catch((error: unknown) => {
         console.error("Telegram command menu refresh failed", error instanceof Error ? error.message : "unknown error");
       });
-      const keyboard = commandPanelKeyboard("unregistered", admin);
-      return this.reply(commandPanelText("unregistered", admin), { ...(keyboard ? { reply_markup: keyboard } : {}) });
+      const commands = [
+        "MandirDesk records temple receipts from this Telegram group, keeps them in a Google Sheets ledger, and creates a private QR receipt link.",
+        "",
+        "/help — show this guide",
+      ];
+      if (admin) commands.push("/register — create the temple ledger when you are ready");
+      else commands.push("A group administrator can register the temple when the group is ready.");
+      return this.reply(commands.join("\n"));
     }
     let connected = false;
     try { connected = Boolean(temple.sheetId && await this.deps.googleTokens.get(temple.id)); }
@@ -69,8 +75,18 @@ export class GroupContext extends BotContext {
     await this.deps.commandMenu.syncGroup(this.chatId, state).catch((error: unknown) => {
       console.error("Telegram command menu refresh failed", error instanceof Error ? error.message : "unknown error");
     });
-    const keyboard = commandPanelKeyboard(state, admin);
-    return this.reply(commandPanelText(state, admin), { ...(keyboard ? { reply_markup: keyboard } : {}) });
+    if (!connected) return this.reply(admin
+      ? "Google authorization is required. Run /reconnect with the configured administrator account."
+      : "MandirDesk is locked until reauthorized. Ask your group administrator to run /reconnect.");
+    const commands = [
+      "/adddetails — guided receipt entry",
+      "/addphoto — read a receipt photo",
+      "/status — daily and all-time totals",
+      "/query — ask about the complete ledger",
+      "/help — show this guide",
+    ];
+    if (admin) commands.push("/settings — receipt fields and sheet settings");
+    return this.reply(commands.join("\n"));
   }
 
   async replaceConversation(name: typeof CONVERSATIONS[number], ...args: unknown[]): Promise<void> {
