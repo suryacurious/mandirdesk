@@ -19,7 +19,7 @@ The normal trace is:
 Telegram route -> interaction flow/handler -> feature operation -> platform adapter
 ```
 
-The fourth jump is needed only when investigating persistence or an external provider. Classes are used for injected or stateful behavior; stateless parsing and rendering remain functions. Imports are extensionless TypeScript imports, enabled by the `ESNext`/`Bundler` compiler configuration.
+The fourth jump is needed only when investigating persistence or an external provider. Classes are used for injected or stateful behavior; stateless parsing and rendering remain functions. Imports are extensionless TypeScript imports and emitted using CommonJS/Node resolution so production Node can load them directly.
 
 ## Telegram interaction ownership
 
@@ -99,9 +99,12 @@ Run the safe local checks with:
 npm run typecheck
 npm test
 npm run smoke:webhook
+npm run smoke:runtime
 ```
 
 Run `npm run verify:live` only when a real integration check is intended. Never move a live check into the automated test command.
+
+`smoke:runtime` emits the actual `api/*` entrypoints and requires every compiled handler. This catches module-resolution differences that `tsx` and `tsc --noEmit` can hide.
 
 ## Other transition decisions
 

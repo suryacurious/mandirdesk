@@ -1,4 +1,5 @@
 node_modules/
+.runtime-smoke/
 .vercel/
 .env
 .env.local

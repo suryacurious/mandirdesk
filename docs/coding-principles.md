@@ -98,7 +98,7 @@ If one file answers more than one of these questions, split it at that boundary.
 - Use classes for injected or stateful behavior. Use functions for stateless parsing, validation, formatting, and callback construction.
 - Keep normal files around 100–250 lines when practical, but readability wins over an arbitrary line limit.
 - Avoid broad dependency bags inside features. Constructor parameters should say exactly what the operation needs.
-- Use extensionless TypeScript imports. The compiler uses `module: ESNext` with `moduleResolution: Bundler`.
+- Use extensionless TypeScript imports. The compiler emits CommonJS with Node resolution so the same imports work in Vercel's Node runtime, not only through the local `tsx` loader.
 - Preserve compatibility contracts: command names, callback payloads, conversation names/keys, middleware order, HTTP behavior, Mongo shapes, Google write order, and AI prompts.
 - Delete obsolete re-exports, setup scripts, temporary migrations, dead environment variables, and empty folders after all callers move.
 
