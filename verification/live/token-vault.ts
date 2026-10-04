@@ -5,7 +5,7 @@ import { readConfig } from "../../src/config";
 import { MongoDatabase } from "../../src/platform/mongo/stores";
 
 const config = readConfig();
-const database = new MongoDatabase(config.mongo);
+const database = MongoDatabase.shared();
 const templeId = `integration-${randomBytes(8).toString("hex")}`;
 const refreshToken = `integration-token-${randomBytes(16).toString("hex")}`;
 const vault = new EncryptedGoogleTokenVault(

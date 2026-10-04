@@ -196,15 +196,17 @@ test("registration accepts exactly one Google email", () => {
 test("status presentation uses INR, a seven-day graph, and daily buttons", () => {
   const days = Array.from({ length: 7 }, (_, index) => ({
     date: `2026-09-${String(14 + index).padStart(2, "0")}`,
-    totals: { totalCash: index * 10, totalUpi: index * 20, grandTotal: index * 30 },
+    totals: { totalCash: index * 10, totalUpi: index * 20, incomeTotal: index * 30, expenseTotal: 0, grandTotal: index * 30 },
   }));
   const text = formatStatus({
     selected: days[6]!, days,
-    periodTotal: { totalCash: 210, totalUpi: 420, grandTotal: 630 },
-    allTimeTotal: { totalCash: 1000, totalUpi: 2000, grandTotal: 3000 },
+    periodTotal: { totalCash: 210, totalUpi: 420, incomeTotal: 700, expenseTotal: -70, grandTotal: 630 },
+    allTimeTotal: { totalCash: 1000, totalUpi: 2000, incomeTotal: 3400, expenseTotal: -400, grandTotal: 3000 },
   });
   assert.match(text, /Cash: <b>₹60<\/b>/);
   assert.match(text, /7-day total: <b>₹630<\/b>/);
+  assert.match(text, /Income: <b>₹700<\/b>/);
+  assert.match(text, /Expenses: <b>-₹70<\/b>/);
   assert.match(text, /All time/);
   assert.match(text, /₹3,000/);
   assert.match(text, /█/);

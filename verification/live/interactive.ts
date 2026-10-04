@@ -32,7 +32,7 @@ async function connectedGoogleToken(): Promise<string> {
 
 async function checkServices(): Promise<void> {
   await application.database.ping();
-  await application.database.ensureIndexes();
+  await application.database.ensureIndexes(config.mongo.collections);
   console.log("✓ MongoDB connected and indexes are ready");
 
   const bot = await new Api(config.telegram.botToken).getMe();

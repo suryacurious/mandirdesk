@@ -51,7 +51,14 @@ export function formatReceipt(temple: Temple, receipt: Receipt): string {
   return `🙏 <b>${escapeHtml(temple.name)}</b>\n\n${lines.join("\n")}\n\nReceipt code: <code>${escapeHtml(receipt.code)}</code>`;
 }
 
-function inr(value: number): string { return `₹${value.toLocaleString("en-IN", { maximumFractionDigits: 2 })}`; }
+function inr(value: number): string {
+  const absolute = Math.abs(value).toLocaleString("en-IN", { maximumFractionDigits: 2 });
+  return `${value < 0 ? "-" : ""}₹${absolute}`;
+}
+
+function statusTotals(totals: StatusReport["selected"]["totals"], totalLabel = "Total"): string {
+  return `Income: <b>${inr(totals.incomeTotal)}</b>\nExpenses: <b>${inr(totals.expenseTotal)}</b>\n${totalLabel}: <b>${inr(totals.grandTotal)}</b>\n\nCash: <b>${inr(totals.totalCash)}</b>\nUPI: <b>${inr(totals.totalUpi)}</b>`;
+}
 
 export function dateLabel(date: string, style: "short" | "long"): string {
   const value = new Date(`${date}T12:00:00.000Z`);
@@ -68,7 +75,7 @@ export function formatStatus(report: StatusReport): string {
       : 0;
     return `${dateLabel(day.date, "short").padEnd(6)} ${"█".repeat(filled)}${"░".repeat(10 - filled)} ${inr(day.totals.grandTotal)}`;
   }).join("\n");
-  return `<b>Collections · ${escapeHtml(dateLabel(report.selected.date, "long"))}</b>\n\nCash: <b>${inr(report.selected.totals.totalCash)}</b>\nUPI: <b>${inr(report.selected.totals.totalUpi)}</b>\nTotal: <b>${inr(report.selected.totals.grandTotal)}</b>\n\n<b>Last 7 days</b>\n<pre>${escapeHtml(graph)}</pre>7-day total: <b>${inr(report.periodTotal.grandTotal)}</b>\n\n<b>All time</b>\nCash: <b>${inr(report.allTimeTotal.totalCash)}</b>\nUPI: <b>${inr(report.allTimeTotal.totalUpi)}</b>\nTotal: <b>${inr(report.allTimeTotal.grandTotal)}</b>`;
+  return `<b>Collections · ${escapeHtml(dateLabel(report.selected.date, "long"))}</b>\n\n${statusTotals(report.selected.totals)}\n\n<b>Last 7 days</b>\n<pre>${escapeHtml(graph)}</pre>${statusTotals(report.periodTotal, "7-day total")}\n\n<b>All time</b>\n${statusTotals(report.allTimeTotal)}`;
 }
 
 export function settingsText(temple: Temple): string {

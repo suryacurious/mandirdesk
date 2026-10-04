@@ -90,7 +90,7 @@ export async function askField(
     if (skipMessageId) {
       await answer.api.editMessageText(ctx.chat?.id ?? 0, skipMessageId, `${field.label}: previous entry was invalid`).catch(() => undefined);
     }
-    await answer.reply(field.type === "number" ? "Enter a positive number." : `Enter one of: ${field.choices?.join(", ") ?? "a valid value"}.`);
+    await answer.reply(field.type === "number" ? "Enter a number. Use a negative value for an expense." : `Enter one of: ${field.choices?.join(", ") ?? "a valid value"}.`);
     ctx = answer;
   }
 }

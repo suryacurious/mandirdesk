@@ -9,7 +9,7 @@ const api = new Api(appConfig.telegram.botToken);
 const commandMenu = new TelegramCommandMenu(api);
 
 try {
-  await application.database.ensureIndexes();
+  await application.database.ensureIndexes(appConfig.mongo.collections);
   await commandMenu.syncGlobal();
   let synchronized = 0;
   let inaccessible = 0;

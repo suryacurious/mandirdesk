@@ -20,12 +20,16 @@ export function normalizeFieldValue(field: ReceiptFieldDefinition, raw: string, 
   if (value === "" && !field.required) return "";
   if (value === "") return undefined;
   if (field.type === "number") {
+    const withoutSeparators = value.replace(/,/g, "");
+    const leadingSign = fromOcr
+      ? withoutSeparators.match(/^[^\d]*([+-])/)?.[1] ?? ""
+      : "";
     const normalized = fromOcr
-      ? value.replace(/,/g, "").replace(/[^\d.]/g, "")
-      : value.replace(/,/g, "");
-    if (!/^(?:\d+(?:\.\d*)?|\.\d+)$/.test(normalized)) return undefined;
+      ? leadingSign + withoutSeparators.replace(/[^\d.]/g, "")
+      : withoutSeparators;
+    if (!/^[+-]?(?:\d+(?:\.\d*)?|\.\d+)$/.test(normalized)) return undefined;
     const amount = Number(normalized);
-    return Number.isFinite(amount) && amount > 0 ? amount : undefined;
+    return Number.isFinite(amount) ? amount : undefined;
   }
   if (field.type === "date") {
     const parts = value.match(/\d+/g);

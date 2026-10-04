@@ -30,7 +30,7 @@ import { GoogleOAuth } from "./platform/google/login-state";
 export interface Application { deps: AppDependencies; database: MongoDatabase }
 
 export function createApplication(config: AppConfig): Application {
-  const database = new MongoDatabase(config.mongo);
+  const database = MongoDatabase.shared();
   const names = config.mongo.collections;
   const temples = new MongoTempleRepository(database, names.temples);
   const registrations = new MongoRegistrationRepository(database, names.registrations);

@@ -418,9 +418,16 @@ export class GoogleLedger implements Ledger, GoogleLedgerAccess {
   markDelivered(temple: Temple, receiptCode: string): Promise<void> { return this.run(temple, (client) => client.markDelivered(temple, receiptCode)); }
   synchronizeSchema(temple: Temple): Promise<void> { return this.run(temple, (client) => client.synchronizeSchema(temple)); }
   snapshot(temple: Temple): Promise<LedgerSnapshot> { return this.run(temple, (client) => client.snapshot(temple)); }
-  verify(temple: Temple): Promise<void> {
+  async verify(temple: Temple): Promise<void> {
     if (!temple.sheetId) return Promise.reject(new Error("The temple does not have a configured Google Sheet"));
-    return this.run(temple, (client) => client.verifyAccess(temple.sheetId));
+    try {
+      await this.run(temple, (client) => client.verifyAccess(temple.sheetId));
+    } catch (error) {
+      // A token that cannot open the configured ledger cannot be used by MandirDesk.
+      // Removing it also locks the Telegram command menu through the vault wrapper.
+      if (!(error instanceof GoogleAuthorizationRequiredError)) await this.tokens.delete(temple.id);
+      throw error;
+    }
   }
 
   private async run<T>(temple: Temple, action: (client: GoogleLedgerClient) => Promise<T>): Promise<T> {
@@ -434,7 +441,7 @@ export class GoogleLedger implements Ledger, GoogleLedgerAccess {
     }
     catch (error) {
       if (isGoogleAuthorizationFailure(error)) {
-        await this.tokens.delete(temple.id).catch(() => undefined);
+        await this.tokens.delete(temple.id);
         throw new GoogleAuthorizationRequiredError(error);
       }
       throw error;

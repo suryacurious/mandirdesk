@@ -6,6 +6,7 @@ import { createBot } from "../telegram/bot";
 import { isCompletedInteractionError } from "../telegram/middleware/error-handler";
 
 const config = loadConfig();
+let indexesReady: Promise<void> | undefined;
 
 export default async function handler(request: IncomingMessage, response: ServerResponse): Promise<void> {
   if (request.method !== "POST") {
@@ -22,7 +23,11 @@ export default async function handler(request: IncomingMessage, response: Server
   const bot = createBot(app.deps);
   const serveWebhook = webhookCallback(bot, "http", { timeoutMilliseconds: 290_000 });
   try {
-    await app.database.ensureIndexes();
+    indexesReady ??= app.database.ensureIndexes(config.mongo.collections).catch((error: unknown) => {
+      indexesReady = undefined;
+      throw error;
+    });
+    await indexesReady;
     await serveWebhook(request, response);
   } catch (error) {
     // Never let framework error objects reach the platform logger: grammY's
@@ -32,7 +37,5 @@ export default async function handler(request: IncomingMessage, response: Server
     else console.error("Telegram webhook failed", error instanceof Error ? error.message : "unknown error");
     if (!response.headersSent) response.writeHead(completedInteraction ? 200 : 500);
     if (!response.writableEnded) response.end();
-  } finally {
-    await app.database.close().catch(() => undefined);
   }
 }

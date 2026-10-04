@@ -39,10 +39,11 @@ test("registration conversation persists across replies and renders OAuth contro
 test("guided receipt-details flow collects fields and renders review buttons", async () => {
   const simulator = await registeredSimulator();
   assert.match(sentText(await simulator.sendText("/adddetails")).join("\n"), /Send Amount/i);
-  const payment = await simulator.sendText("100");
+  const payment = await simulator.sendText("-100");
   assert.ok(callbacks(payment).includes("field_choice:paymentMode:0"));
   const review = await simulator.pressButton("field_choice:paymentMode:0");
   assert.match(sentText(review).join("\n"), /Receipt review/);
+  assert.match(sentText(review).join("\n"), /-100/);
   assert.ok(callbacks(review).some((value) => value.startsWith("draft_confirm:")));
 });
 

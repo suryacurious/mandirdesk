@@ -1,9 +1,11 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { GoogleLedgerClient } from "../../../src/platform/google/ledger";
+import { GoogleLedger, GoogleLedgerClient } from "../../../src/platform/google/ledger";
 import { readConfig } from "../../../src/config";
 import { cloneSchema } from "../../../src/types/receipt-fields";
 import type { Receipt, Temple } from "../../../src/types/receipt";
+import { MemoryGoogleTokenVault } from "../../support/fakes";
+import { templeFixture } from "../../support/fixtures";
 
 const config = readConfig();
 
@@ -85,4 +87,18 @@ test("Google ledger adds missing column metadata and follows it after columns mo
   assert.equal(metadata.length, fields.length + 4);
   assert.equal(appendedRows[1]?.[amountColumn], 750);
   assert.equal(appendedRows[1]?.[paymentModeColumn], "UPI");
+});
+
+test("an inaccessible configured Sheet removes its unusable token", async () => {
+  const tokens = new MemoryGoogleTokenVault();
+  const temple = templeFixture();
+  await tokens.put(temple.id, "refresh-token");
+  const original = GoogleLedgerClient.prototype.verifyAccess;
+  GoogleLedgerClient.prototype.verifyAccess = async () => { throw new Error("Requested entity was not found"); };
+  try {
+    await assert.rejects(new GoogleLedger(config.google, config.app.timezone, tokens).verify(temple), /not found/);
+    assert.equal(await tokens.get(temple.id), undefined);
+  } finally {
+    GoogleLedgerClient.prototype.verifyAccess = original;
+  }
 });

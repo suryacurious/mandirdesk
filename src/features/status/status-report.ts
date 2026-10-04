@@ -20,8 +20,10 @@ export class StatusReport {
     const periodTotal = days.reduce<DashboardTotals>((total, day) => ({
       totalCash: total.totalCash + day.totals.totalCash,
       totalUpi: total.totalUpi + day.totals.totalUpi,
+      incomeTotal: total.incomeTotal + day.totals.incomeTotal,
+      expenseTotal: total.expenseTotal + day.totals.expenseTotal,
       grandTotal: total.grandTotal + day.totals.grandTotal,
-    }), { totalCash: 0, totalUpi: 0, grandTotal: 0 });
+    }), { totalCash: 0, totalUpi: 0, incomeTotal: 0, expenseTotal: 0, grandTotal: 0 });
     const allTimeTotal = await this.receipts.totals(templeId, new Date(0), new Date("9999-12-31T23:59:59.999Z"));
     return { selected, days, periodTotal, allTimeTotal };
   }

@@ -233,7 +233,7 @@ export class TelegramSimulator {
       togglePaymentMode: async (draftId: string) => drafts.find(draftId),
       discard: drafts.delete,
     };
-    const emptyTotals = { totalCash: 0, totalUpi: 0, grandTotal: 0 };
+    const emptyTotals = { totalCash: 0, totalUpi: 0, incomeTotal: 0, expenseTotal: 0, grandTotal: 0 };
     return {
       config: this.config,
       temples,

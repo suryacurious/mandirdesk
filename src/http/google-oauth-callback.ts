@@ -31,7 +31,5 @@ export default async function handler(request: IncomingMessage, response: Server
     const message = error instanceof Error ? error.message : "Authorization failed";
     response.writeHead(400, { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" });
     response.end(page("Authorization failed", message.replace(/[<>&]/g, "")));
-  } finally {
-    await app.database.close().catch(() => undefined);
   }
 }

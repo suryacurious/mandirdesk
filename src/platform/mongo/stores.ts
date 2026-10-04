@@ -1,5 +1,6 @@
 import { attachDatabasePool } from "@vercel/functions";
 import { MongoClient, type Collection, type Db } from "mongodb";
+import { readConfig } from "../../config";
 import type { AppConfig } from "../../types/config";
 import type { DashboardTotals, Receipt, ReceiptDraft, ReceiptView, RegistrationReservation, Temple } from "../../types/receipt";
 import type {
@@ -8,21 +9,38 @@ import type {
 } from "../../types/storage";
 
 interface ConversationDocument { _id: string; state: unknown; updatedAt: Date }
+type MongoConnectionConfig = Pick<AppConfig["mongo"], "uri" | "databaseName">;
+type MongoCollectionNames = AppConfig["mongo"]["collections"];
 
 export class MongoDatabase {
+  private static singleton: MongoDatabase | undefined;
   private client: MongoClient | undefined;
-  private database: Db | undefined;
+  private connection: Promise<Db> | undefined;
 
-  constructor(private readonly config: AppConfig["mongo"]) {}
+  private constructor(private readonly config: MongoConnectionConfig) {}
+
+  static shared(): MongoDatabase {
+    if (!MongoDatabase.singleton) {
+      const { uri, databaseName } = readConfig().mongo;
+      MongoDatabase.singleton = new MongoDatabase({ uri, databaseName });
+    }
+    return MongoDatabase.singleton;
+  }
 
   async db(): Promise<Db> {
-    if (!this.client) {
-      this.client = new MongoClient(this.config.uri, { maxPoolSize: 10, minPoolSize: 0 });
-      attachDatabasePool(this.client);
-      await this.client.connect();
-      this.database = this.client.db(this.config.databaseName);
+    if (!this.connection) {
+      const client = new MongoClient(this.config.uri, { maxPoolSize: 10, minPoolSize: 0 });
+      this.client = client;
+      attachDatabasePool(client);
+      this.connection = client.connect()
+        .then(() => client.db(this.config.databaseName))
+        .catch((error: unknown) => {
+          this.client = undefined;
+          this.connection = undefined;
+          throw error;
+        });
     }
-    return this.database as Db;
+    return this.connection;
   }
 
   async ping(): Promise<void> { await (await this.db()).command({ ping: 1 }); }
@@ -30,12 +48,11 @@ export class MongoDatabase {
   async close(): Promise<void> {
     await this.client?.close();
     this.client = undefined;
-    this.database = undefined;
+    this.connection = undefined;
   }
 
-  async ensureIndexes(): Promise<void> {
+  async ensureIndexes(names: MongoCollectionNames): Promise<void> {
     const db = await this.db();
-    const names = this.config.collections;
     await Promise.all([
       db.collection(names.temples).createIndexes([
         { key: { id: 1 }, unique: true }, { key: { groupChatId: 1 }, unique: true },
@@ -114,13 +131,19 @@ export class MongoReceiptRepository implements ReceiptRepository {
     return result.modifiedCount === 1;
   }
   async totals(templeId: string, from: Date, to: Date): Promise<DashboardTotals> {
-    const rows = await (await this.collection()).aggregate<{ _id: string; total: number }>([
+    const [totals] = await (await this.collection()).aggregate<DashboardTotals>([
       { $match: { templeId, createdAt: { $gte: from, $lt: to } } },
-      { $group: { _id: "$data.values.paymentMode", total: { $sum: "$data.values.amount" } } },
+      { $group: {
+        _id: null,
+        totalCash: { $sum: { $cond: [{ $eq: ["$data.values.paymentMode", "Cash"] }, "$data.values.amount", 0] } },
+        totalUpi: { $sum: { $cond: [{ $eq: ["$data.values.paymentMode", "UPI"] }, "$data.values.amount", 0] } },
+        incomeTotal: { $sum: { $cond: [{ $gt: ["$data.values.amount", 0] }, "$data.values.amount", 0] } },
+        expenseTotal: { $sum: { $cond: [{ $lt: ["$data.values.amount", 0] }, "$data.values.amount", 0] } },
+        grandTotal: { $sum: "$data.values.amount" },
+      } },
+      { $project: { _id: 0, totalCash: 1, totalUpi: 1, incomeTotal: 1, expenseTotal: 1, grandTotal: 1 } },
     ]).toArray();
-    const cash = rows.find((row) => row._id === "Cash")?.total ?? 0;
-    const upi = rows.find((row) => row._id === "UPI")?.total ?? 0;
-    return { totalCash: cash, totalUpi: upi, grandTotal: cash + upi };
+    return totals ?? { totalCash: 0, totalUpi: 0, incomeTotal: 0, expenseTotal: 0, grandTotal: 0 };
   }
 }
 
