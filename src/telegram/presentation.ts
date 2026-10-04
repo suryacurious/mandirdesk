@@ -6,6 +6,35 @@ export function escapeHtml(value: unknown): string {
   return String(value).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 }
 
+export function googleAuthorizationKeyboard(url: string): InlineKeyboard {
+  return new InlineKeyboard().url("Authorize Google", url);
+}
+
+export type CommandPanelState = "unregistered" | "locked" | "connected";
+
+export function commandPanelText(state: CommandPanelState, admin: boolean): string {
+  if (state === "unregistered") return admin
+    ? "This group is not registered. Use the button below to set it up."
+    : "This group is not registered. Ask a group administrator to set it up.";
+  if (state === "locked") return admin
+    ? "Google authorization is required. Reconnect the configured administrator account."
+    : "MandirDesk is locked until a group administrator reconnects Google.";
+  return admin ? "Choose an action:" : "Choose an action:";
+}
+
+export function commandPanelKeyboard(state: CommandPanelState, admin: boolean): InlineKeyboard | undefined {
+  const keyboard = new InlineKeyboard();
+  if (state === "unregistered") return admin ? keyboard.text("Register", "menu:register") : undefined;
+  if (state === "locked") return admin ? keyboard.text("Reconnect Google", "menu:reconnect") : undefined;
+  keyboard
+    .text("Add details", "menu:adddetails")
+    .text("Add photo", "menu:addphoto").row()
+    .text("Status", "menu:status")
+    .text("Query", "menu:query");
+  if (admin) keyboard.row().text("Settings", "menu:settings").text("Disconnect", "menu:disconnect");
+  return keyboard;
+}
+
 export function queryAnswerForTelegram(answer: string): { html: string; plain: string } {
   const maximumLength = 3900;
   const shortened = answer.length <= maximumLength ? answer : `${answer.slice(0, maximumLength - 1)}…`;

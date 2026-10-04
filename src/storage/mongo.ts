@@ -47,6 +47,7 @@ export class MongoDatabase {
       db.collection(names.receipts).createIndex({ templeId: 1, code: 1 }, { unique: true }),
       db.collection(names.views).createIndex({ templeId: 1, receiptCode: 1, viewedAt: 1 }),
       db.collection(names.registrations).createIndex({ groupChatId: 1 }, { unique: true }),
+      db.collection(names.googleTokens).createIndex({ updatedAt: 1 }),
     ]);
   }
 }

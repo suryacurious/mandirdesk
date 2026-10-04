@@ -53,6 +53,22 @@ async function dismissStaleConversationSkip(ctx: AppContext): Promise<void> {
 export function callbacks(deps: BotDependencies): Composer<AppContext> {
   const composer = new Composer<AppContext>();
 
+  composer.callbackQuery(/^menu:(register|reconnect|adddetails|addphoto|status|query|settings|disconnect)$/, async (ctx) => {
+    const view = await group(ctx, deps);
+    if (!view) return ctx.answerCallbackQuery({ text: "Not available." });
+    await ctx.answerCallbackQuery();
+    switch (ctx.match[1]) {
+      case "register": return view.register();
+      case "reconnect": return view.reconnect();
+      case "adddetails": return view.addDetails();
+      case "addphoto": return view.addPhoto();
+      case "status": return view.status();
+      case "query": return view.query("");
+      case "settings": return view.settings();
+      case "disconnect": return view.disconnect();
+    }
+  });
+
   composer.callbackQuery(/^draft_edit:(.+)$/, async (ctx) => {
     const draft = await deps.drafts.find(ctx.match[1] ?? "");
     const view = await group(ctx, deps);

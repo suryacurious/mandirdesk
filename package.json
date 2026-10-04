@@ -6,7 +6,7 @@
   "packageManager": "npm@11.6.0",
   "scripts": {
     "dev": "vercel dev",
-    "deploy": "vercel --prod",
+    "deploy": "vercel deploy --prod",
     "build": "tsc --noEmit",
     "test": "NODE_ENV=test node --import tsx --test tests/*.test.ts",
     "typecheck": "tsc --noEmit",

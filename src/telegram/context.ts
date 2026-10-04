@@ -2,8 +2,9 @@ import type { Context } from "grammy";
 import type { ConversationFlavor } from "@grammyjs/conversations";
 import type { BotDependencies } from "./dependencies.js";
 import type { ReceiptDraft, Temple } from "../types/receipt.js";
-import { draftKeyboard, formatDraft, formatReceipt, formatStatus, queryAnswerForTelegram, settingsKeyboard, settingsText, statusKeyboard } from "./presentation.js";
+import { commandPanelKeyboard, commandPanelText, draftKeyboard, formatDraft, formatReceipt, formatStatus, googleAuthorizationKeyboard, queryAnswerForTelegram, settingsKeyboard, settingsText, statusKeyboard } from "./presentation.js";
 import { parseReceiptPayload } from "../integrations/qr.js";
+import { VaultUnavailableError } from "../integrations/google-token-vault.js";
 
 export type AppContext = Context & ConversationFlavor<Context>;
 type ReplyOptions = NonNullable<Parameters<Context["reply"]>[1]>;
@@ -52,6 +53,9 @@ export class GroupContext extends BotContext {
       console.error("Telegram member command menu refresh failed", error instanceof Error ? error.message : "unknown error");
     });
     if (!temple) {
+      await this.deps.commandMenu.syncGroup(this.chatId, "unregistered").catch((error: unknown) => {
+        console.error("Telegram command menu refresh failed", error instanceof Error ? error.message : "unknown error");
+      });
       const commands = [
         "MandirDesk records temple receipts from this Telegram group, keeps them in a Google Sheets ledger, and creates a private QR receipt link.",
         "",
@@ -61,9 +65,19 @@ export class GroupContext extends BotContext {
       else commands.push("A group administrator can register the temple when the group is ready.");
       return this.reply(commands.join("\n"));
     }
-    await this.deps.commandMenu.syncTemple(this.chatId).catch((error: unknown) => {
+    let connected = false;
+    try { connected = Boolean(temple.sheetId && await this.deps.googleTokens.get(temple.id)); }
+    catch (error) {
+      if (error instanceof VaultUnavailableError) return this.reply("Credential storage is temporarily unavailable. Please try again shortly.");
+      throw error;
+    }
+    const state = connected ? "connected" : "locked";
+    await this.deps.commandMenu.syncGroup(this.chatId, state).catch((error: unknown) => {
       console.error("Telegram command menu refresh failed", error instanceof Error ? error.message : "unknown error");
     });
+    if (!connected) return this.reply(admin
+      ? "Google authorization is required. Run /reconnect with the configured administrator account."
+      : "MandirDesk is locked until reauthorized. Ask your group administrator to run /reconnect.");
     const commands = [
       "/adddetails — guided receipt entry",
       "/addphoto — read a receipt photo",
@@ -84,6 +98,24 @@ export class GroupContext extends BotContext {
     if (!(await this.isGroupAdmin())) return this.reply("Only current Telegram group admins can register this group.");
     if (await this.temple()) return this.reply("This group is already registered.");
     return this.replaceConversation("register");
+  }
+
+  async reconnect(): Promise<unknown> {
+    if (!(await this.isGroupAdmin())) return this.reply("Ask a group administrator to reconnect Google.");
+    const temple = await this.temple();
+    if (!temple) return this.reply("Register this group before connecting Google.");
+    return this.reply(`Connect the configured Google account: ${temple.ownerEmail}`, {
+      reply_markup: googleAuthorizationKeyboard(this.deps.googleLogin.authorizationUrl(temple, this.userId)),
+    });
+  }
+
+  async disconnect(): Promise<unknown> {
+    if (!(await this.isGroupAdmin())) return this.reply("Only current Telegram group admins can disconnect Google.");
+    const temple = await this.temple();
+    if (!temple) return this.reply("This group is not registered.");
+    await this.deps.googleLogin.disconnect(temple.id);
+    await this.deps.commandMenu.syncGroup(this.chatId, "locked").catch(() => undefined);
+    return this.reply(commandPanelText("locked", true), { reply_markup: commandPanelKeyboard("locked", true)! });
   }
 
   async addDetails(): Promise<unknown> {
@@ -141,6 +173,15 @@ export class PrivateContext extends BotContext {
     );
     const parsed = parseReceiptPayload(payload);
     if (!parsed) return this.reply("This receipt link is invalid.");
+    let token: string | undefined;
+    try { token = await this.deps.googleTokens.get(parsed.templeId); }
+    catch (error) {
+      if (error instanceof VaultUnavailableError) {
+        return this.reply("Credential storage is temporarily unavailable. Please try again shortly.");
+      }
+      throw error;
+    }
+    if (!token) return this.reply("Receipt access is locked. Ask the group administrator to reauthorize Google.");
     const delivered = await this.deps.deliveryService.deliver(parsed.templeId, parsed.receiptCode, this.chatId);
     if (!delivered) return this.reply("This receipt could not be found.");
     return this.reply(formatReceipt(delivered.temple, delivered.receipt), { parse_mode: "HTML" });

@@ -4,8 +4,7 @@
     "telegram": {
       "botToken": "test-token",
       "botUsername": "MandirDeskTestBot",
-      "webhookSecret": "test-secret",
-      "requireBotAdmin": true
+      "webhookSecret": "test-secret"
     },
     "mongo": {
       "uri": "mongodb://test.invalid",
@@ -18,6 +17,7 @@
       "refreshToken": "test-refresh",
       "driveFolderId": "test-folder"
     },
+    "vault": { "encryptionKey": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=" },
     "gemini": { "apiKey": "test-key" },
     "openRouter": { "apiKey": "test-key" }
   }

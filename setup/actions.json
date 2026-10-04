@@ -1,6 +1,6 @@
 {
   "authorize-google": {
-    "description": "Authorize the spreadsheet-owning Google account and obtain a refresh token",
+    "description": "Legacy migration helper for obtaining the old global Google refresh token",
     "file": "onetime/google-authorize.ts"
   },
   "push-vercel-env": {

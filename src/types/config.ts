@@ -2,7 +2,7 @@ import type { ReceiptFieldDefinition } from "./receipt.js";
 
 export interface AppConfig {
   app: { timezone: string; baseUrl: string };
-  telegram: { botToken: string; botUsername: string; webhookSecret: string; requireBotAdmin: boolean };
+  telegram: { botToken: string; botUsername: string; webhookSecret: string };
   mongo: {
     uri: string;
     databaseName: string;
@@ -13,9 +13,11 @@ export interface AppConfig {
       conversations: string;
       views: string;
       registrations: string;
+      googleTokens: string;
     };
   };
   google: {
+    /** Legacy migration values; remove after every group has completed /reconnect. */
     authMode: "oauth" | "service_account";
     clientId: string;
     clientSecret: string;
@@ -29,6 +31,9 @@ export interface AppConfig {
     tabs: { receipts: string; dashboard: string };
     metadataHeaders: { code: string; loggedAt: string; delivered: string; addedBy: string };
     metadataColumns: { addedBy: number };
+  };
+  vault: {
+    encryptionKey: string;
   };
   gemini: {
     apiKey: string;
@@ -64,24 +69,15 @@ export function validateConfig(config: AppConfig): AppConfig {
     ["TELEGRAM_WEBHOOK_SECRET", config.telegram.webhookSecret],
     ["APP_BASE_URL", config.app.baseUrl],
     ["MONGODB_URI", config.mongo.uri],
-    ["GOOGLE_DRIVE_FOLDER_ID", config.google.driveFolderId],
+    ["GOOGLE_CLIENT_ID", config.google.clientId],
+    ["GOOGLE_CLIENT_SECRET", config.google.clientSecret],
+    ["GOOGLE_TOKEN_ENCRYPTION_KEY", config.vault.encryptionKey],
     ["OPENROUTER_API_KEY", config.openRouter.apiKey],
   ];
-  if (config.google.authMode === "oauth") {
-    required.push(
-      ["GOOGLE_CLIENT_ID", config.google.clientId],
-      ["GOOGLE_CLIENT_SECRET", config.google.clientSecret],
-      ["GOOGLE_REFRESH_TOKEN", config.google.refreshToken],
-    );
-  } else if (config.google.authMode === "service_account") {
-    required.push(
-      ["GOOGLE_SERVICE_ACCOUNT_EMAIL", config.google.serviceAccountEmail],
-      ["GOOGLE_SERVICE_ACCOUNT_PRIVATE_KEY", config.google.serviceAccountPrivateKey],
-    );
-  } else {
-    throw new Error("GOOGLE_AUTH_MODE must be oauth or service_account");
-  }
   const missing = required.filter(([, value]) => value.trim() === "").map(([name]) => name);
   if (missing.length > 0) throw new Error(`Missing configuration: ${missing.join(", ")}`);
+  if (Buffer.from(config.vault.encryptionKey, "base64").length !== 32) {
+    throw new Error("GOOGLE_TOKEN_ENCRYPTION_KEY must be a base64-encoded 32-byte key");
+  }
   return config;
 }
