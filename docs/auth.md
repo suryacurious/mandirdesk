@@ -20,7 +20,7 @@ Changing the configured administrator email is a future feature. The product mus
 
 ## Registration and reconnection
 
-Registration and reconnection use the same `GoogleLoginService`, OAuth client construction, PKCE implementation, callback, email validation, encrypted token store, and ledger setup method.
+Registration and reconnection use the same `GoogleConnection`, OAuth client construction, PKCE implementation, callback, email validation, encrypted token store, and ledger setup method.
 
 The flow is:
 
@@ -38,7 +38,7 @@ The callback knows the correct group from the encrypted state and verifies that 
 The Production redirect URI is exactly:
 
 ```text
-https://mandirdesk.vercel.app/api/google-oauth
+https://your_domain/api/google-oauth
 ```
 
 It must be registered under **Authorized redirect URIs** on the matching Google OAuth **Web application** client. Scheme, host, path, case, and trailing slash must match exactly. Google’s `flowName=GeneralOAuthFlow` value is an internal Google error-page marker and is not sent by MandirDesk.
@@ -103,13 +103,9 @@ When Google authorization is missing:
 
 Privileged operations such as `/register`, `/reconnect`, `/disconnect`, and `/settings` verify the sender’s current Telegram administrator status during execution. The bot itself does not need to be a Telegram group administrator.
 
-## Deployment and rollback decisions
+## Deployment configuration
 
-The feature was developed and deployed from `feature/login`. Production was intentionally used for test groups, with rollback available through an older known-good deployment or the main branch.
-
-The new cipher key was added to local ignored configuration and Vercel Production without printing or committing it. Existing legacy variables are intentionally retained for quick rollback and later migration cleanup. In particular, do not clean up dead variables during the initial rollout.
-
-Legacy values scheduled for a later cleanup include the global refresh token, old auth-mode and service-account fields, old global Drive folder configuration, and the now-unused bot-admin requirement flag. The current user-OAuth flow still requires the Google client ID, client secret, callback URI or its application-base fallback, MongoDB settings, and token-encryption key.
+The cipher key belongs in local ignored configuration and Vercel Production and must never be printed or committed. The global refresh token, auth-mode, service-account, delegated-user, global Drive-folder, and bot-admin requirement settings have been removed. The user-OAuth flow requires the Google client ID, client secret, exact callback URI, MongoDB settings, and token-encryption key.
 
 ## Verification completed during the session
 

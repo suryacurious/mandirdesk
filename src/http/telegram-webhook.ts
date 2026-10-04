@@ -1,0 +1,35 @@
+import type { IncomingMessage, ServerResponse } from "node:http";
+import { webhookCallback } from "grammy";
+import { loadConfig } from "../config";
+import { createApplication } from "../app";
+import { createBot } from "../telegram/bot";
+
+const config = loadConfig();
+
+export default async function handler(request: IncomingMessage, response: ServerResponse): Promise<void> {
+  if (request.method !== "POST") {
+    response.writeHead(405, { Allow: "POST" });
+    response.end();
+    return;
+  }
+  if (request.headers["x-telegram-bot-api-secret-token"] !== config.telegram.webhookSecret) {
+    response.writeHead(401);
+    response.end();
+    return;
+  }
+  const app = createApplication(config);
+  const bot = createBot(app.deps);
+  const serveWebhook = webhookCallback(bot, "http", { timeoutMilliseconds: 290_000 });
+  try {
+    await app.database.ensureIndexes();
+    await serveWebhook(request, response);
+  } catch (error) {
+    // Never let framework error objects reach the platform logger: grammY's
+    // BotError contains the full context, including the API client token.
+    console.error("Telegram webhook failed", error instanceof Error ? error.message : "unknown error");
+    if (!response.headersSent) response.writeHead(500);
+    if (!response.writableEnded) response.end();
+  } finally {
+    await app.database.close().catch(() => undefined);
+  }
+}

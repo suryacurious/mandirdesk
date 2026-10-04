@@ -40,18 +40,45 @@ Private `/start <payload>` opens a receipt from a QR or deep link. `/start` with
 
 | Folder | Purpose |
 |---|---|
-| `src/types` | Temple, schema, draft, receipt, view, and application configuration types |
-| `src/services` | Registration, schema editing, receipt confirmation, delivery, status, clock, and dependency contracts |
-| `src/storage` | MongoDB production repositories and in-memory test repositories |
-| `src/integrations` | Google Sheets, Gemini/OpenRouter OCR, and QR adapters |
-| `src/telegram` | Context classes, conversations, commands, callbacks, menus, and message formatting |
-| `src/server` | Vercel webhook composition |
+| `src/features` | Business workflows grouped by registration, receipts, settings, status, and query |
+| `src/telegram` | Bot pipeline, middleware, routes, events, and all guided interactions |
+| `src/http` | Telegram webhook, OAuth callback, health check, and public pages |
+| `src/platform` | MongoDB, Google, AI, QR, identifiers, and clock implementations |
+| `src/types` | Shared receipt, field, configuration, storage, and integration types |
+| `src/dependencies.ts` | The shared application dependency graph used by HTTP and Telegram entrypoints |
+| `src/app.ts` | Dependency construction for HTTP, Telegram, features, and platform adapters |
 | `config` | `config` npm module defaults, test overrides, and environment-variable mappings |
-| `src/load-config.ts` | Typed access to the `config` npm module and startup validation |
-| `setup` | Google authorization, webhook registration, and command-menu setup |
-| `tests/manual` | Sample-receipt OCR and local webhook smoke checks |
+| `setup` | Vercel environment, webhook, and command-menu setup |
+| `verification` | Explicit live MongoDB, Google, Telegram, and deployment checks |
+| `tests` | In-memory unit, characterization, Telegram simulator, and wiring tests mirroring the `src` hierarchy |
 
-`Clock` is an abstract class. Production uses `SystemClock`; local code and tests use `FixedClock` and override `now()` without changing service behavior. Integrations receive configuration and dependencies through constructors.
+A Telegram action should take at most three code jumps to follow: route, interaction or handler, then feature operation. Feature code contains no grammY calls, HTTP responses, MongoDB queries, or provider SDK calls. Platform dependencies are injected at application startup.
+
+### Layer contracts
+
+Dependencies point inward toward business behavior:
+
+| Layer | Owns | May depend on | Must not contain |
+|---|---|---|---|
+| `api` | Vercel entrypoints | `src/http`, application creation | Business rules or provider setup |
+| `http` | HTTP request/response translation | Application dependencies and features | MongoDB queries or Telegram flows |
+| `telegram` | Commands, middleware, events, conversations, buttons, and messages | Features and named dependency interfaces | Business persistence or provider SDK calls |
+| `features` | Product operations and invariants | Domain types and capability interfaces | grammY, HTTP, MongoDB, Google, or AI SDK code |
+| `platform` | MongoDB and external-provider implementations | Domain types and provider libraries | Telegram presentation or product workflow decisions |
+| `types` | Domain shapes and narrow capability/storage interfaces | Other domain types only | Runtime setup or provider implementations |
+| `app.ts` | Composition root | Every layer needed to construct the application | User interaction behavior |
+
+“Contract” means a narrow, named capability such as `Ledger`, `GoogleAuthorization`, or `DraftRepository`. Contracts live beside the shared domain types in `src/types`; there is deliberately no generic `contracts.ts` or `contracts/` dumping ground. See [Coding principles](docs/coding-principles.md) for dependency direction, naming, and placement examples.
+
+## Documentation
+
+- [Authentication model](docs/auth.md) — why MandirDesk uses per-group user OAuth and how authorization is protected.
+- [Coding principles](docs/coding-principles.md) — layer contracts, dependency direction, naming, and file-placement rules.
+- [Commands and interactions](docs/commands.md) — Telegram commands, menus, roles, callbacks, and conversation behavior.
+- [Decision record](docs/decisions.md) — chronological product and implementation decisions, including superseded choices.
+- [Receipt fields](docs/fields.md) — schema, settings, Sheet metadata, and field lifecycle.
+- [Google OAuth operations](docs/google-auth.md) — setup, redirect URI, token storage, recovery, and live verification.
+- [Testing and architecture](docs/testing.md) — in-memory isolation, simulator coverage, mocks, and verification commands.
 
 ## Local development
 
@@ -66,23 +93,17 @@ npm run build
 npm run smoke:webhook
 ```
 
-With live values in `.env.local`, run the interactive integration playground:
-
-```bash
-npm run playground
-```
-
-It can verify MongoDB, Telegram, and Google authentication; OCR one receipt from `images/`; and optionally create and share a real test spreadsheet.
-
 Run OCR against the example receipts in `images/` after setting `GEMINI_API_KEY` (OpenRouter remains the fallback):
 
 ```bash
 npm run ocr:samples
 ```
 
-The test suite uses in-memory repository classes. It does not require MongoDB, Google, Gemini, OpenRouter, or Telegram.
+Everything under `tests/` is isolated and in-memory. The test suite never connects to MongoDB, Google, Gemini, OpenRouter, Telegram, or a deployed application.
 
-Run `npm run test:integration` when `.env.local` is configured and Production is deployed. It verifies local Google authentication, folder access, temporary spreadsheet creation/deletion, and the protected Production health path.
+No test connects to MongoDB. Telegram wiring tests use the in-memory simulator in `tests/support/telegram-simulator.ts` to exercise the real bot pipeline. See [Testing and architecture](docs/testing.md) for the isolation rules, mocked boundaries, and flow coverage.
+
+Live provider and deployment verification is isolated under `verification/live`. Run `npm run verify:live` only when `.env.local` is configured and Production is deployed. It verifies Google authentication, folder access, temporary spreadsheet creation/deletion, and the protected Production health path.
 
 ## Vercel Hobby or Railway
 
@@ -102,14 +123,14 @@ Hobby is intended for personal, non-commercial use. Use Vercel Pro or Railway wh
 
 ### 2. Configure durable Google authentication
 
-See [Google authentication](docs/google-auth.md) for the per-group OAuth flow, encrypted token storage, migration notes, and recovery procedures.
+See [Google authentication](docs/google-auth.md) for the per-group OAuth flow, encrypted token storage, configuration, and recovery procedures.
 
 For a personal Google account, use OAuth:
 
 1. Create a Google Cloud project.
 2. Enable **Google Sheets API** and **Google Drive API**.
 3. Configure the OAuth consent screen and publish it to **Production**. External apps left in Testing may receive refresh tokens that expire after seven days.
-4. Create a Web application OAuth client with `https://mandirdesk.vercel.app/api/google-oauth` as an authorized redirect URI.
+4. Create a Web application OAuth client with `https://your_domain/api/google-oauth` as an authorized redirect URI.
 5. Store `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, and `GOOGLE_REDIRECT_URI` in the deployment.
 6. Generate one token-encryption key with `openssl rand -base64 32` and store it as the sensitive `GOOGLE_TOKEN_ENCRYPTION_KEY` variable. Never commit or print this key.
 7. Register a group and run `/reconnect` as its Telegram administrator. MandirDesk verifies the exact configured Google email, encrypts the refresh token in MongoDB, and creates the group's folder and ledger.
@@ -124,8 +145,8 @@ Application requests and logs never print Google, Telegram, MongoDB, Gemini, Ope
 
 1. Open `@BotFather`, run `/newbot`, and save the token as `TELEGRAM_BOT_TOKEN`.
 2. Save the username without `@` as `BOT_USERNAME`.
-3. Keep privacy mode enabled. MandirDesk requires the bot to be a group administrator by default, which also lets Telegram deliver all group messages needed by active conversations.
-4. Add the bot to the temple group using its administrator link, or add it normally and follow the promotion instructions it posts. Telegram always requires a human group administrator to approve this; a bot cannot promote itself. MandirDesk checks current Telegram roles and does not maintain another admin database.
+3. Keep privacy mode enabled. MandirDesk's commands and ForceReply conversations do not require access to unrelated group messages.
+4. Add the bot to the temple group as a normal member. Do not make the bot an administrator; receipt entry, OAuth, commands, callbacks, and group-upgrade service events do not require it. MandirDesk checks the human sender's current Telegram role and does not maintain another admin database.
 5. Generate a strong webhook secret, for example `openssl rand -hex 32`, and save it as `TELEGRAM_WEBHOOK_SECRET`.
 
 ### 4. Configure and deploy Vercel

@@ -1,19 +1,20 @@
 import type { Context } from "grammy";
 import type { ConversationFlavor } from "@grammyjs/conversations";
-import type { BotDependencies } from "./dependencies.js";
-import type { ReceiptDraft, Temple } from "../types/receipt.js";
-import { commandPanelKeyboard, commandPanelText, draftKeyboard, formatDraft, formatReceipt, formatStatus, googleAuthorizationKeyboard, queryAnswerForTelegram, settingsKeyboard, settingsText, statusKeyboard } from "./presentation.js";
-import { parseReceiptPayload } from "../integrations/qr.js";
-import { VaultUnavailableError } from "../integrations/google-token-vault.js";
+import type { AppDependencies } from "../dependencies";
+import type { ReceiptDraft, Temple } from "../types/receipt";
+import { commandPanelKeyboard, draftKeyboard, googleAuthorizationKeyboard, settingsKeyboard, statusKeyboard } from "./interactions/keyboards";
+import { commandPanelText, formatDraft, formatReceipt, formatStatus, queryAnswerForTelegram, settingsText } from "./interactions/messages";
+import { CONVERSATIONS, type ConversationName } from "./interactions/registry";
+import { parseReceiptPayload } from "../platform/qr";
+import { VaultUnavailableError } from "../platform/google/token-vault";
 
 export type AppContext = Context & ConversationFlavor<Context>;
 type ReplyOptions = NonNullable<Parameters<Context["reply"]>[1]>;
-export const CONVERSATIONS = ["register", "details", "photo", "query", "completeDraft", "editField", "addSchemaField", "editSchemaField"] as const;
 
 export class BotContext {
-  protected constructor(readonly raw: AppContext, protected readonly deps: BotDependencies) { }
+  protected constructor(readonly raw: AppContext, protected readonly deps: AppDependencies) { }
 
-  static from(raw: AppContext, deps: BotDependencies): BotContext {
+  static from(raw: AppContext, deps: AppDependencies): BotContext {
     if (raw.chat?.type === "group" || raw.chat?.type === "supergroup") return new GroupContext(raw, deps);
     if (raw.chat?.type === "private") return new PrivateContext(raw, deps);
     return new BotContext(raw, deps);
@@ -45,7 +46,7 @@ export class BotContext {
 }
 
 export class GroupContext extends BotContext {
-  async temple(): Promise<Temple | undefined> { return this.deps.templeService.findByGroup(this.chatId); }
+  async temple(): Promise<Temple | undefined> { return this.deps.registration.findByGroup(this.chatId); }
 
   async help(): Promise<unknown> {
     const [temple, admin] = await Promise.all([this.temple(), this.isGroupAdmin()]);
@@ -89,7 +90,7 @@ export class GroupContext extends BotContext {
     return this.reply(commands.join("\n"));
   }
 
-  async replaceConversation(name: typeof CONVERSATIONS[number], ...args: unknown[]): Promise<void> {
+  async replaceConversation(name: ConversationName, ...args: unknown[]): Promise<void> {
     for (const conversation of CONVERSATIONS) await this.raw.conversation.exit(conversation);
     await this.raw.conversation.enter(name, ...args);
   }
@@ -105,7 +106,7 @@ export class GroupContext extends BotContext {
     const temple = await this.temple();
     if (!temple) return this.reply("Register this group before connecting Google.");
     return this.reply(`Connect the configured Google account: ${temple.ownerEmail}`, {
-      reply_markup: googleAuthorizationKeyboard(this.deps.googleLogin.authorizationUrl(temple, this.userId)),
+      reply_markup: googleAuthorizationKeyboard(this.deps.googleConnection.authorizationUrl(temple, this.userId)),
     });
   }
 
@@ -113,7 +114,7 @@ export class GroupContext extends BotContext {
     if (!(await this.isGroupAdmin())) return this.reply("Only current Telegram group admins can disconnect Google.");
     const temple = await this.temple();
     if (!temple) return this.reply("This group is not registered.");
-    await this.deps.googleLogin.disconnect(temple.id);
+    await this.deps.googleConnection.disconnect(temple.id);
     await this.deps.commandMenu.syncGroup(this.chatId, "locked").catch(() => undefined);
     return this.reply(commandPanelText("locked", true), { reply_markup: commandPanelKeyboard("locked", true)! });
   }
@@ -133,7 +134,7 @@ export class GroupContext extends BotContext {
   async status(): Promise<unknown> {
     const temple = await this.temple();
     if (!temple) return this.reply("This group is not registered.");
-    const report = await this.deps.statusService.report(temple.id);
+    const report = await this.deps.statusReport.build(temple.id);
     return this.reply(formatStatus(report), { parse_mode: "HTML", reply_markup: statusKeyboard(report.days) });
   }
 
@@ -143,7 +144,7 @@ export class GroupContext extends BotContext {
     if (!question.trim()) return this.replaceConversation("query");
     await this.raw.replyWithChatAction("typing").catch(() => undefined);
     try {
-      const answer = await this.deps.queryService.answer(temple, question);
+      const answer = await this.deps.ledgerQuery.answer(temple, question);
       const rendered = queryAnswerForTelegram(answer);
       return this.reply(rendered.html, { parse_mode: "HTML" }).catch(() => this.reply(rendered.plain));
     } catch (error) {
@@ -182,7 +183,7 @@ export class PrivateContext extends BotContext {
       throw error;
     }
     if (!token) return this.reply("Receipt access is locked. Ask the group administrator to reauthorize Google.");
-    const delivered = await this.deps.deliveryService.deliver(parsed.templeId, parsed.receiptCode, this.chatId);
+    const delivered = await this.deps.receiptDelivery.deliver(parsed.templeId, parsed.receiptCode, this.chatId);
     if (!delivered) return this.reply("This receipt could not be found.");
     return this.reply(formatReceipt(delivered.temple, delivered.receipt), { parse_mode: "HTML" });
   }

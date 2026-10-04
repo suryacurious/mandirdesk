@@ -30,8 +30,9 @@ Additional naming and organization decisions:
 
 - Use `types`, not `models`, for the folder containing the domain shapes.
 - Keep class-based abstractions for private/group contexts and other varying behavior.
-- Follow SOLID boundaries between domain types, services, repositories, and infrastructure adapters.
-- Telegram contexts handle Telegram input/output and delegate business behavior to services.
+- Group code by product workflow rather than by design-pattern names.
+- Telegram routes and guided interactions own Telegram input/output and delegate business behavior to feature operations.
+- MongoDB, Google, AI, QR, and clock implementations stay under `src/platform`.
 - Use constructor injection and abstractions for infrastructure.
 - Use class overrides for varying behavior such as local/test time handling so service functions stay unchanged.
 - Use clear, human folder names.
@@ -62,16 +63,12 @@ Additional naming and organization decisions:
 - Draft actions are available to the command sender or a current Telegram group administrator.
 - `/settings` must remain hidden from non-admin command menus and protected during execution.
 
-### Bot administrator requirement — under review
+### Bot administrator requirement
 
-- A middleware-level rule was added requiring the bot itself to be a group administrator before any group interaction worked.
-- The reason was to receive Telegram member-role updates and automatically react to promotion/demotion changes.
-- The bot requested minimal administrator access rather than broad moderation permissions.
-- Later in this chat, the user questioned why the bot needs to be an administrator.
-- Clarification: ordinary commands, replies, Sheet saves, QR delivery, and group command scopes do not inherently require the bot to be an administrator.
-- Telegram requires bot-admin status for `chat_member` updates about other members.
-- Current admin authorization can also be checked when protected commands run, while Telegram's administrator command scope controls `/settings` visibility.
-- Therefore the blanket bot-admin gate is an unresolved decision and should be reconsidered separately. No code change was authorized by the question alone.
+- The bot is a normal group member with privacy mode enabled; bot administrator status is not required.
+- Telegram still delivers service messages, commands meant for the bot, callbacks, and replies to its ForceReply prompts. These cover MandirDesk's receipt and group-upgrade flows.
+- Telegram does not deliver `chat_member` updates about other members to a non-admin bot. MandirDesk therefore refreshes role-based command state during normal user interactions instead of requiring bot administrator status.
+- Protected actions always check the human sender's current Telegram administrator status during execution; menu visibility is not the security boundary.
 
 ## Command model
 
@@ -252,7 +249,7 @@ The Google authentication design changed several times:
 6. The personal-Drive/service-account path caused unreliable ledger behavior and was rejected.
 7. The design switched back to OAuth.
 
-The later OAuth decision supersedes the temporary service-account implementation. Google Sheets and Drive APIs, an OAuth consent screen/client, and a refresh token are required by that selected design. OAuth secrets stay in environment configuration.
+The later OAuth decision supersedes the temporary service-account implementation. Google Sheets and Drive APIs and an OAuth consent screen/client are required. Each group obtains its own refresh token through the browser callback; that token is encrypted in MongoDB and is not a global environment variable. Only the OAuth client credentials, redirect configuration, and token-encryption key stay in environment configuration.
 
 ## Vercel and hosting
 
@@ -262,7 +259,7 @@ The later OAuth decision supersedes the temporary service-account implementation
 - Vercel CLI is installed globally and should be used for deployment and environment operations.
 - Use Production only until a separate development database and integrations exist.
 - The temporary dev deployment was removed because it shared production resources.
-- The production URL is `https://mandirdesk.vercel.app`.
+- The production URL is `https://your_domain`.
 - Verify production health after deployment.
 - Git commit author information must match an account allowed to deploy the Vercel project.
 
@@ -270,23 +267,27 @@ The later OAuth decision supersedes the temporary service-account implementation
 
 - Keep real setup operations under `setup/`.
 - Categorize setup actions by behavior, such as `onetime/` and `vercel/`.
-- Move integration verification to `tests/integration/`.
-- Keep manual checks under `tests/manual/`.
+- Keep all automated tests under `tests/` isolated and in-memory.
+- Keep the Telegram simulator at `tests/support/telegram-simulator.ts`; its only consumer is the in-memory wiring test suite.
+- Keep live provider/deployment verification under `verification/live/` and manual tools under `verification/manual/`.
 - Use `setup/actions.json` to describe and select setup actions.
 - Keep `package.json` scripts short.
 - `push-env` should be interactive and support all environment groups, not only Google.
-- Google integration tests run as part of `test:integration`.
+- Opt-in Google integration verification runs through `verify:live`; it is not part of the test suite.
 - Remove obsolete setup scripts.
 - Do not expose a public webhook-setup endpoint.
 - Register the Telegram webhook and synchronize command menus through protected local setup actions.
 
 ## Testing
 
-- Tests may use in-memory repositories or test JSON files.
-- Mock Google, OpenRouter/Gemini, Telegram, and Mongo adapter boundaries.
+- Automated tests use in-memory repositories and injected fakes only.
+- Mock Google, OpenRouter/Gemini, Telegram, MongoDB, QR generation, Telegram file downloads, clocks, and identifiers at their adapter boundaries.
+- The test bootstrap rejects unmocked `fetch` calls and network socket connections so an accidental real integration fails immediately.
+- Mirror the `src` feature/platform/Telegram/HTTP hierarchy under `tests`.
+- Exercise Telegram wiring through the simulator and real bot pipeline, not a second hand-built router.
 - Cover group/private routing, Telegram-admin authorization, conversation isolation, indefinite persistence, explicit replacement/cleanup, registration concurrency, partial/failed OCR, configurable schemas, schema snapshots, callback access, idempotent confirmation, QR retry/viewing, and command scopes.
 - Required checks include strict TypeScript, the full test suite, Vercel build, local webhook smoke, and targeted integration tests.
-- Include a playground for testing live MongoDB, Google, Telegram, and OCR integrations before deployment.
+- Keep explicit live MongoDB, Google, Telegram, and OCR verification under `verification`; those commands are never part of `npm test`.
 
 ## Branding and home page
 
@@ -314,4 +315,4 @@ The main superseded decisions are:
 - Group command scopes supersede per-user command menus.
 - Guided missing-field collection supersedes a generic field-picker step.
 - INR labels money; IST only controls date boundaries.
-- The blanket requirement that the bot itself be an administrator is under review.
+- Normal bot membership supersedes the former blanket bot-administrator requirement.

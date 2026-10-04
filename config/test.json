@@ -11,11 +11,9 @@
       "databaseName": "mandirdesk_test"
     },
     "google": {
-      "authMode": "oauth",
       "clientId": "test-client",
       "clientSecret": "test-secret",
-      "refreshToken": "test-refresh",
-      "driveFolderId": "test-folder"
+      "redirectUri": "https://example.test/api/google-oauth"
     },
     "vault": { "encryptionKey": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=" },
     "gemini": { "apiKey": "test-key" },

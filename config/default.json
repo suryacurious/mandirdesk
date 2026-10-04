@@ -23,14 +23,8 @@
       }
     },
     "google": {
-      "authMode": "oauth",
       "clientId": "",
       "clientSecret": "",
-      "refreshToken": "",
-      "serviceAccountEmail": "",
-      "serviceAccountPrivateKey": "",
-      "delegatedUserEmail": "",
-      "driveFolderId": "",
       "redirectUri": "",
       "scopes": [
         "openid",

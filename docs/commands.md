@@ -22,7 +22,7 @@ Private `/start <payload>` opens a receipt QR/deep link. Plain private `/start` 
 
 ## Role-aware Telegram command scopes
 
-MandirDesk continues to send `setMyCommands` refreshes after registration, reconnection, disconnection, group admission, group migration, `/help`, and migration synchronization. `/help` remains a textual guide and a backup entry point; it was not converted into a button-only interface.
+MandirDesk continues to send `setMyCommands` refreshes after registration, reconnection, disconnection, group admission, a Telegram basic-group-to-supergroup upgrade, `/help`, and command synchronization. `/help` remains a textual guide and a backup entry point; it was not converted into a button-only interface.
 
 The refreshed slash-command scopes must always respect both group state and the sender’s Telegram role:
 

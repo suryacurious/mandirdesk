@@ -1,7 +1,7 @@
 import { Api, GrammyError } from "grammy";
-import { loadConfig } from "../../src/load-config.js";
-import { createApplication } from "../../src/services/container.js";
-import { TelegramCommandMenu } from "../../src/telegram/menus.js";
+import { loadConfig } from "../../src/config";
+import { createApplication } from "../../src/app";
+import { TelegramCommandMenu } from "../../src/telegram/command-menu";
 
 const appConfig = loadConfig();
 const application = createApplication(appConfig);

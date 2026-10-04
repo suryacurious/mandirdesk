@@ -1,7 +1,7 @@
 import { spawn } from "node:child_process";
 import { stdin, stdout } from "node:process";
 import { createInterface } from "node:readline/promises";
-import { readConfig } from "../../src/load-config.js";
+import { readConfig } from "../../src/config";
 
 type VariableGroup = "app" | "telegram" | "mongo" | "google" | "vault" | "gemini" | "openrouter";
 
@@ -21,20 +21,9 @@ const variables: VercelVariable[] = [
   { group: "mongo", name: "MONGODB_URI", value: config.mongo.uri, secret: true },
   { group: "mongo", name: "MONGODB_DATABASE", value: config.mongo.databaseName, secret: false },
   { group: "vault", name: "GOOGLE_TOKEN_ENCRYPTION_KEY", value: config.vault.encryptionKey, secret: true },
-  { group: "google", name: "GOOGLE_AUTH_MODE", value: config.google.authMode, secret: false },
-  { group: "google", name: "GOOGLE_DRIVE_FOLDER_ID", value: config.google.driveFolderId, secret: true },
-  ...(config.google.authMode === "oauth" ? [
-    { group: "google" as const, name: "GOOGLE_CLIENT_ID", value: config.google.clientId, secret: true },
-    { group: "google" as const, name: "GOOGLE_CLIENT_SECRET", value: config.google.clientSecret, secret: true },
-    { group: "google" as const, name: "GOOGLE_REDIRECT_URI", value: config.google.redirectUri, secret: false },
-    { group: "google" as const, name: "GOOGLE_REFRESH_TOKEN", value: config.google.refreshToken, secret: true },
-  ] : [
-    { group: "google" as const, name: "GOOGLE_SERVICE_ACCOUNT_EMAIL", value: config.google.serviceAccountEmail, secret: false },
-    { group: "google" as const, name: "GOOGLE_SERVICE_ACCOUNT_PRIVATE_KEY", value: config.google.serviceAccountPrivateKey, secret: true },
-    ...(config.google.delegatedUserEmail ? [{
-      group: "google" as const, name: "GOOGLE_DELEGATED_USER_EMAIL", value: config.google.delegatedUserEmail, secret: false,
-    }] : []),
-  ]),
+  { group: "google", name: "GOOGLE_CLIENT_ID", value: config.google.clientId, secret: true },
+  { group: "google", name: "GOOGLE_CLIENT_SECRET", value: config.google.clientSecret, secret: true },
+  { group: "google", name: "GOOGLE_REDIRECT_URI", value: config.google.redirectUri, secret: false },
   { group: "gemini", name: "GEMINI_API_KEY", value: config.gemini.apiKey, secret: true },
   { group: "gemini", name: "GEMINI_MODEL", value: config.gemini.model, secret: false },
   { group: "openrouter", name: "OPENROUTER_API_KEY", value: config.openRouter.apiKey, secret: true },

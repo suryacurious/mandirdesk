@@ -1,4 +1,4 @@
-import type { ReceiptFieldDefinition, ReceiptFieldValue, ReceiptSchema } from "./receipt.js";
+import type { ReceiptFieldDefinition, ReceiptFieldValue, ReceiptSchema } from "./receipt";
 
 export const AMOUNT_KEY = "amount";
 export const PAYMENT_MODE_KEY = "paymentMode";

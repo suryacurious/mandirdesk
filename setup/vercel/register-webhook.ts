@@ -1,5 +1,5 @@
 import { Api } from "grammy";
-import { loadConfig } from "../../src/load-config.js";
+import { loadConfig } from "../../src/config";
 
 const appConfig = loadConfig();
 const api = new Api(appConfig.telegram.botToken);

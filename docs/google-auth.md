@@ -52,10 +52,10 @@ After revocation, run `/reconnect` to issue and store a new token. Simply author
 ## Required production variables
 
 ```dotenv
-APP_BASE_URL=https://mandirdesk.vercel.app
+APP_BASE_URL=https://your_domain
 GOOGLE_CLIENT_ID=...
 GOOGLE_CLIENT_SECRET=...
-GOOGLE_REDIRECT_URI=https://mandirdesk.vercel.app/api/google-oauth
+GOOGLE_REDIRECT_URI=https://your_domain/api/google-oauth
 GOOGLE_TOKEN_ENCRYPTION_KEY=... # base64-encoded 32 bytes
 MONGODB_URI=...
 MONGODB_DATABASE=mandirdesk
@@ -63,20 +63,11 @@ MONGODB_DATABASE=mandirdesk
 
 The Google OAuth client must include the exact redirect URI above. The consent screen should be published to Production; Google external apps left in Testing may issue refresh tokens that expire after seven days.
 
-## Migration and legacy variables
+## OAuth-only configuration
 
-The deployment temporarily retains the old global OAuth and service-account configuration fields for rollback and the legacy access-check script. Live Telegram group operations do not use the global refresh token: each existing group remains locked until its administrator completes `/reconnect`.
+The old global refresh-token, global Drive-folder, auth-mode, service-account, and delegated-user settings have been removed. Every live Google operation now resolves the encrypted token and Drive folder belonging to the Telegram group's temple record.
 
-After all groups have reauthorized and the new integration checks have passed, remove these dead variables and their legacy setup code in a separate cleanup:
-
-- `GOOGLE_AUTH_MODE`
-- `GOOGLE_REFRESH_TOKEN`
-- `GOOGLE_DRIVE_FOLDER_ID`
-- `GOOGLE_SERVICE_ACCOUNT_EMAIL`
-- `GOOGLE_SERVICE_ACCOUNT_PRIVATE_KEY`
-- `GOOGLE_DELEGATED_USER_EMAIL`
-
-Do not remove `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GOOGLE_REDIRECT_URI`, or `GOOGLE_TOKEN_ENCRYPTION_KEY`.
+Keep `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GOOGLE_REDIRECT_URI`, and `GOOGLE_TOKEN_ENCRYPTION_KEY`; these are the shared OAuth application settings, not group credentials.
 
 ## Verification
 
@@ -85,7 +76,7 @@ Run unit tests and the live integration suite before considering the migration c
 ```bash
 npm run build
 npm test
-npm run test:integration
+npm run verify:live
 ```
 
-The live suite verifies Mongo-backed encrypted token storage, current legacy Google access during migration, ledger-query behavior, and the protected deployed health endpoint. The new per-group OAuth path additionally requires one real administrator `/reconnect` test because Google user consent cannot be automated safely.
+The live suite verifies Mongo-backed encrypted token storage, access through a connected group's credential, ledger-query behavior, and the protected deployed health endpoint. A new authorization still requires one real administrator `/reconnect` test because Google user consent cannot be automated safely.
