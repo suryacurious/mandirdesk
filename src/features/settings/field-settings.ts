@@ -39,7 +39,11 @@ export class FieldSettings {
     else delete field.choices;
     return this.save(temple);
   }
-  async toggleRequired(temple: Temple, key: string): Promise<Temple> { const field = this.field(temple, key); field.required = !field.required; return this.save(temple); }
+  async toggleRequired(temple: Temple, key: string): Promise<Temple> {
+    const field = this.field(temple, key);
+    field.required = !field.required;
+    return this.savePromptConfiguration(temple);
+  }
   async toggleActive(temple: Temple, key: string): Promise<Temple> { const field = this.field(temple, key); if (key === "amount" || key === "paymentMode") throw new FieldInputError("System fields must remain active"); field.active = !field.active; return this.save(temple); }
   async move(temple: Temple, key: string, direction: -1 | 1): Promise<Temple> {
     const ordered = this.groupFields.all(temple);
@@ -94,6 +98,14 @@ export class FieldSettings {
     return choices;
   }
   private resequence(temple: Temple): void { this.groupFields.all(temple).forEach((field, index) => { this.field(temple, field.key).displayOrder = index; }); }
+  private async savePromptConfiguration(temple: Temple): Promise<Temple> {
+    const logical = this.groupFields.schema(temple);
+    assertSchema(logical);
+    temple.schema = logical;
+    temple.schema.version += 1;
+    await this.temples.update(temple);
+    return temple;
+  }
   private async save(temple: Temple): Promise<Temple> {
     const logical = this.groupFields.schema(temple);
     assertSchema(logical);

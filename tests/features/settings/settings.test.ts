@@ -64,6 +64,20 @@ test("custom fields and choice options are unique and deletion removes state", a
   await assert.rejects(service.deleteCustomField(source, "amount"), /Project fields cannot be deleted/);
 });
 
+test("required prompts persist without touching the Google Sheet", async () => {
+  const temples = new MemoryTempleRepository();
+  const source = templeFixture();
+  await temples.create(source);
+  const failingLedger = {
+    synchronizeSchema: async () => { throw new Error("Requested entity was not found"); },
+  } as never;
+  const service = new FieldSettings(temples, failingLedger);
+
+  await service.toggleRequired(source, "paymentMode");
+
+  assert.equal((await temples.findById(source.id))?.schema.fields.find((field) => field.key === "paymentMode")?.required, false);
+});
+
 test("sample receipt fields contain the observed Telugu OCR anchors", () => {
   const hints = testConfig.defaults.receiptFields
     .map((field: ReceiptFieldDefinition) => field.ocrHint)
