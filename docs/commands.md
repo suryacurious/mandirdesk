@@ -69,7 +69,7 @@ The access policy allows `/help` while Google is locked so it can provide recove
 
 Only a current Telegram administrator may run `/register` or `/reconnect`. Registration asks for the temple name and exactly one Google email address, saves the group before creating a Sheet, refreshes the locked command scopes, and immediately sends the shared Google authorization button.
 
-`/reconnect` uses the same authorization service and callback as registration. It must reuse stored Sheet and folder IDs. A different Google account is rejected before its token is stored.
+`/reconnect` uses the same authorization service and callback as registration. It reuses the stored Sheet and folder IDs when the Sheet still exists. If Google confirms that the stored Sheet no longer exists or is inaccessible to the reconnected account, MandirDesk creates a replacement folder and ledger and persists their IDs. A different Google account is rejected before its token is stored. Replacement does not copy historical MongoDB receipts into the new Sheet.
 
 Only a current administrator may run `/disconnect`. It revokes the Google refresh token before deleting the encrypted local token and then refreshes the group into its locked command state.
 

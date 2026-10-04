@@ -1,8 +1,8 @@
 import { google } from "googleapis";
 import type { AppConfig } from "../../types/config";
-import { GoogleAuthorizationRequiredError, type GoogleLedgerAccess, type GoogleTokenVault, type Ledger } from "../../types/integrations";
+import { GoogleAuthorizationRequiredError, GoogleSheetNotFoundError, type GoogleLedgerAccess, type GoogleTokenVault, type Ledger } from "../../types/integrations";
 import type { LedgerSnapshot, Receipt, ReceiptFieldDefinition, Temple } from "../../types/receipt";
-import { createGoogleAuth, isGoogleAuthorizationFailure } from "./authentication";
+import { createGoogleAuth, isGoogleAuthorizationFailure, isGoogleResourceNotFound } from "./authentication";
 
 function columnName(index: number): string {
   let result = "";
@@ -423,9 +423,8 @@ export class GoogleLedger implements Ledger, GoogleLedgerAccess {
     try {
       await this.run(temple, (client) => client.verifyAccess(temple.sheetId));
     } catch (error) {
-      // A token that cannot open the configured ledger cannot be used by MandirDesk.
-      // Removing it also locks the Telegram command menu through the vault wrapper.
-      if (!(error instanceof GoogleAuthorizationRequiredError)) await this.tokens.delete(temple.id);
+      if (error instanceof GoogleAuthorizationRequiredError) throw error;
+      if (isGoogleResourceNotFound(error)) throw new GoogleSheetNotFoundError(error);
       throw error;
     }
   }

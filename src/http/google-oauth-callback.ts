@@ -11,6 +11,15 @@ function page(title: string, message: string): string {
   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${title} — MandirDesk</title><style>body{margin:0;min-height:100vh;display:grid;place-items:center;background:#fff9eb;color:#173638;font:16px/1.6 system-ui}main{max-width:34rem;padding:2rem;text-align:center}h1{color:#063f43}</style></head><body><main><h1>${title}</h1><p>${message}</p><p>You can close this page and return to Telegram.</p></main></body></html>`;
 }
 
+function safeOAuthFailure(error: unknown): string {
+  if (!(error instanceof Error)) return "unknown error";
+  return error.message
+    .replace(/[\w.+-]+@[\w.-]+\.[A-Za-z]{2,}/g, "[email]")
+    .replace(/https?:\/\/\S+/g, "[url]")
+    .replace(/[A-Za-z0-9_-]{40,}/g, "[redacted]")
+    .slice(0, 300);
+}
+
 export default async function handler(request: IncomingMessage, response: ServerResponse): Promise<void> {
   const app = createApplication(config);
   const telegram = new Api(config.telegram.botToken);
@@ -29,6 +38,7 @@ export default async function handler(request: IncomingMessage, response: Server
       response.end(page("Authorization complete", "MandirDesk can now access this group’s ledger."));
   } catch (error) {
     const message = error instanceof Error ? error.message : "Authorization failed";
+    console.error("Google OAuth callback failed", safeOAuthFailure(error));
     response.writeHead(400, { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" });
     response.end(page("Authorization failed", message.replace(/[<>&]/g, "")));
   }

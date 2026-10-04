@@ -89,15 +89,17 @@ test("Google ledger adds missing column metadata and follows it after columns mo
   assert.equal(appendedRows[1]?.[paymentModeColumn], "UPI");
 });
 
-test("an inaccessible configured Sheet removes its unusable token", async () => {
+test("a missing configured Sheet is reported without deleting the reconnect token", async () => {
   const tokens = new MemoryGoogleTokenVault();
   const temple = templeFixture();
   await tokens.put(temple.id, "refresh-token");
   const original = GoogleLedgerClient.prototype.verifyAccess;
-  GoogleLedgerClient.prototype.verifyAccess = async () => { throw new Error("Requested entity was not found"); };
+  GoogleLedgerClient.prototype.verifyAccess = async () => {
+    throw Object.assign(new Error("Requested entity was not found"), { response: { status: 404 } });
+  };
   try {
     await assert.rejects(new GoogleLedger(config.google, config.app.timezone, tokens).verify(temple), /not found/);
-    assert.equal(await tokens.get(temple.id), undefined);
+    assert.equal(await tokens.get(temple.id), "refresh-token");
   } finally {
     GoogleLedgerClient.prototype.verifyAccess = original;
   }

@@ -31,6 +31,13 @@ export class GoogleAuthorizationRequiredError extends Error {
   }
 }
 
+export class GoogleSheetNotFoundError extends Error {
+  constructor(cause?: unknown) {
+    super("The configured Google Sheet was not found", cause === undefined ? undefined : { cause });
+    this.name = "GoogleSheetNotFoundError";
+  }
+}
+
 export interface GoogleAuthorizationResult {
   templeId: string;
   groupChatId: string;

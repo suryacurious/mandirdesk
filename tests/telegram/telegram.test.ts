@@ -16,6 +16,7 @@ import { commandPanelKeyboard, fieldSettingsKeyboard, reorderSettingsKeyboard, s
 import { formatStatus, reorderSettingsText } from "../../src/telegram/interactions/messages";
 import type { Temple } from "../../src/types/receipt";
 import { templeFixture } from "../support/fixtures";
+import { GoogleSheetNotFoundError } from "../../src/types/integrations";
 
 const dependencies = {} as AppDependencies;
 
@@ -110,12 +111,13 @@ test("unregistered group commands replace stale Telegram menu scopes", async () 
 test("Google gate blocks a token whose configured Sheet is inaccessible", async () => {
   let continued = 0;
   let menuState = "";
+  let deleted = false;
   const replies: string[] = [];
   const source = templeFixture();
   const deps = {
     temples: { findByGroupChatId: async () => source },
-    googleTokens: { get: async () => "token" },
-    googleAccess: { verify: async () => { throw new Error("Requested entity was not found"); } },
+    googleTokens: { get: async () => "token", delete: async () => { deleted = true; } },
+    googleAccess: { verify: async () => { throw new GoogleSheetNotFoundError(); } },
     commandMenu: { syncGroup: async (_group: string, state: string) => { menuState = state; } },
     conversations: { delete: async () => undefined },
   } as unknown as AppDependencies;
@@ -129,8 +131,32 @@ test("Google gate blocks a token whose configured Sheet is inaccessible", async 
   await requireAllowedAction(deps)(raw, async () => { continued += 1; });
 
   assert.equal(continued, 0);
+  assert.equal(deleted, true);
   assert.equal(menuState, "locked");
   assert.match(replies[0] ?? "", /configured Google Sheet is unavailable/);
+});
+
+test("temporary Google failure does not delete the stored token", async () => {
+  let deleted = false;
+  let synchronized = false;
+  const replies: string[] = [];
+  const deps = {
+    temples: { findByGroupChatId: async () => templeFixture() },
+    googleTokens: { get: async () => "token", delete: async () => { deleted = true; } },
+    googleAccess: { verify: async () => { throw new Error("Google HTTP 503"); } },
+    commandMenu: { syncGroup: async () => { synchronized = true; } },
+  } as unknown as AppDependencies;
+  const raw = context("group", 7);
+  Object.assign(raw, {
+    msg: { text: "/status", message_id: 1 },
+    reply: async (text: string) => { replies.push(text); return {}; },
+  });
+
+  await requireAllowedAction(deps)(raw, async () => undefined);
+
+  assert.equal(deleted, false);
+  assert.equal(synchronized, false);
+  assert.match(replies[0] ?? "", /temporarily unavailable/);
 });
 
 test("help remains useful to every user before registration", async () => {

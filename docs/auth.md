@@ -45,7 +45,7 @@ It must be registered under **Authorized redirect URIs** on the matching Google 
 
 ## Existing ledger reuse
 
-First-time authorization creates the MandirDesk folder and spreadsheet. Later `/reconnect` operations retain the stored folder and Sheet IDs and resume the same ledger. Reconnection must never create a second Sheet merely because a token expired or was revoked.
+First-time authorization creates the MandirDesk folder and spreadsheet. Later `/reconnect` operations retain the stored folder and Sheet IDs when Google can still open that Sheet. An expired or revoked token alone never creates a second Sheet. If verification after an exact-account reconnect returns a definitive Google 404, MandirDesk creates a replacement folder and blank ledger and persists their IDs. Existing MongoDB receipt history is not backfilled into that replacement ledger.
 
 ## Token persistence and encryption
 
@@ -73,7 +73,7 @@ There is no process-wide singleton token cache. Each ledger operation loads that
 
 MongoDB is the deliberate exception: one lazy `MongoDatabase` singleton owns one connection promise and pool per warm process. `MongoDatabase.shared()` reads only URI and database name from central configuration; it accepts no group, temple, collection, or repository arguments. Repositories and application dependencies remain ordinary objects that share this connection. Concurrent first use awaits the same promise, HTTP handlers do not close the pool after each request, and Vercel may suspend it through `attachDatabasePool`. This does not create one connection across the whole deployment—separate serverless processes still own separate pools.
 
-Missing tokens, Google authorization failures, and failure to access the exact configured Sheet lock the group and require recovery. A token that cannot access the configured Sheet is removed from the encrypted vault, and that vault update refreshes Telegram commands to the locked state. The stored Sheet/folder IDs are retained so `/reconnect` resumes the same ledger rather than creating another. A credential-store outage is reported as a temporary service problem instead of falsely claiming that the administrator must reauthorize.
+Missing tokens, Google authorization failures, and a definitive failure to access the exact configured Sheet lock the group and require recovery. The unusable token is removed from the encrypted vault, and that vault update refreshes Telegram commands to the locked state. On `/reconnect`, MandirDesk reuses a Sheet that is still accessible or replaces it after a definitive 404. Rate limits, Google 5xx responses, network failures, and credential-store outages are reported as temporary service problems; they do not delete a valid token or falsely require reauthorization.
 
 ## OAuth scopes
 

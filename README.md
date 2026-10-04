@@ -136,7 +136,7 @@ For a personal Google account, use OAuth:
 6. Generate one token-encryption key with `openssl rand -base64 32` and store it as the sensitive `GOOGLE_TOKEN_ENCRYPTION_KEY` variable. Never commit or print this key.
 7. Register a group and run `/reconnect` as its Telegram administrator. MandirDesk verifies the exact configured Google email, encrypts the refresh token in MongoDB, and creates the group's folder and ledger.
 
-Each group has an independent Google grant. `/disconnect` revokes and removes that grant without deleting its existing Sheet, and a later `/reconnect` resumes the same Sheet.
+Each group has an independent Google grant. `/disconnect` revokes and removes that grant without deleting its existing Sheet. A later `/reconnect` resumes the same Sheet when it remains accessible; after a definitive missing-Sheet response it creates and stores a blank replacement ledger. Existing MongoDB receipt history is not backfilled automatically.
 
 Run `npm run setup -- push-vercel-env` to interactively update all Vercel Production variables or only one group. Credentials are created as Vercel Secret variables, sent through stdin, and never printed or readable again from the dashboard.
 

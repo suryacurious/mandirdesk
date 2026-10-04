@@ -4,7 +4,7 @@ import type { AppDependencies } from "../dependencies";
 import type { ReceiptDraft, Temple } from "../types/receipt";
 import { commandPanelKeyboard, draftKeyboard, googleAuthorizationKeyboard, settingsKeyboard, statusKeyboard } from "./interactions/keyboards";
 import { commandPanelText, formatDraft, formatReceipt, formatStatus, queryAnswerForTelegram, settingsText, sheetOperationFailure } from "./interactions/messages";
-import { GoogleAuthorizationRequiredError } from "../types/integrations";
+import { GoogleAuthorizationRequiredError, GoogleSheetNotFoundError } from "../types/integrations";
 import { CONVERSATIONS, type ConversationName } from "./interactions/registry";
 import { parseReceiptPayload } from "../platform/qr";
 import { VaultUnavailableError } from "../platform/google/token-vault";
@@ -74,6 +74,7 @@ export class GroupContext extends BotContext {
     }
     catch (error) {
       if (error instanceof VaultUnavailableError) return this.reply("Credential storage is temporarily unavailable. Please try again shortly.");
+      if (error instanceof GoogleSheetNotFoundError) await this.deps.googleTokens.delete(temple.id);
       connected = false;
     }
     const state = connected ? "connected" : "locked";
@@ -190,6 +191,7 @@ export class PrivateContext extends BotContext {
     if (!temple) return this.reply("This receipt could not be found.");
     try { await this.deps.googleAccess.verify(temple); }
     catch (error) {
+      if (error instanceof GoogleSheetNotFoundError) await this.deps.googleTokens.delete(temple.id);
       return this.reply(error instanceof GoogleAuthorizationRequiredError
         ? "Receipt access is locked. Ask the group administrator to run /reconnect."
         : "Receipt access is locked because the configured Google Sheet is unavailable. Ask the group administrator to restore access and reconnect.");

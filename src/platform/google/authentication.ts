@@ -48,3 +48,9 @@ export function isGoogleAuthorizationFailure(error: unknown): boolean {
     || /invalid credentials|login required|insufficient authentication scopes/i.test(candidate.message ?? "")
     || /invalid credentials|login required|insufficient authentication scopes/i.test(candidate.response?.data?.error_description ?? "");
 }
+
+export function isGoogleResourceNotFound(error: unknown): boolean {
+  if (!error || typeof error !== "object") return false;
+  const candidate = error as { code?: string | number; response?: { status?: number } };
+  return candidate.code === 404 || candidate.code === "404" || candidate.response?.status === 404;
+}

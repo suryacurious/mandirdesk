@@ -2,7 +2,7 @@ import type { MiddlewareFn } from "grammy";
 import type { AppContext } from "../context";
 import type { AppDependencies } from "../../dependencies";
 import { VaultUnavailableError } from "../../platform/google/token-vault";
-import { GoogleAuthorizationRequiredError } from "../../types/integrations";
+import { GoogleAuthorizationRequiredError, GoogleSheetNotFoundError } from "../../types/integrations";
 
 export function isGroupChat(ctx: AppContext): boolean {
   return ctx.chat?.type === "group" || ctx.chat?.type === "supergroup";
@@ -59,7 +59,17 @@ export function requireAllowedAction(deps: AppDependencies, policy = new AccessP
     let connectionFailure: "authorization" | "sheet" | undefined = !refreshToken || !temple.sheetId ? "authorization" : undefined;
     if (!connectionFailure && action === "use_bot") {
       try { await deps.googleAccess.verify(temple); }
-      catch (error) { connectionFailure = error instanceof GoogleAuthorizationRequiredError ? "authorization" : "sheet"; }
+      catch (error) {
+        if (error instanceof GoogleAuthorizationRequiredError) connectionFailure = "authorization";
+        else if (error instanceof GoogleSheetNotFoundError) {
+          await deps.googleTokens.delete(temple.id);
+          connectionFailure = "sheet";
+        } else {
+          if (ctx.callbackQuery) await ctx.answerCallbackQuery({ text: "Google is temporarily unavailable. Please try again." });
+          else await ctx.reply("Google is temporarily unavailable. Please try again shortly.");
+          return;
+        }
+      }
     }
     const locks: AccessLock[] = connectionFailure ? ["google_auth_required"] : [];
     if (locks.length === 0) { await next(); return; }

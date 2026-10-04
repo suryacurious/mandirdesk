@@ -39,6 +39,10 @@ export class Registration {
 
   async completeGoogleSetup(temple: Temple): Promise<Temple> {
     if (temple.sheetId) return temple;
+    return this.replaceGoogleSetup(temple);
+  }
+
+  async replaceGoogleSetup(temple: Temple): Promise<Temple> {
     const created = await this.ledger.createTempleLedger(temple, temple.schema.fields);
     temple.sheetId = created.sheetId;
     temple.driveFolderId = created.driveFolderId;

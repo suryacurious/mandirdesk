@@ -31,3 +31,21 @@ test("Google reconnection reuses an existing ledger instead of creating another 
   assert.equal(completed.sheetId, "sheet-1");
   assert.equal(completed.driveFolderId, "folder-existing");
 });
+
+test("missing Google ledger replacement persists the new Sheet identifiers", async () => {
+  const temples = new MemoryTempleRepository();
+  const registrations = new MemoryRegistrationRepository();
+  const ledger = new FakeLedger();
+  const service = new Registration(testConfig, temples, registrations, ledger, new SequenceIdentifier(), fixedClock());
+  const existing = templeFixture();
+  existing.sheetId = "missing-sheet";
+  existing.driveFolderId = "missing-folder";
+  await temples.create(existing);
+
+  const replaced = await service.replaceGoogleSetup(existing);
+
+  assert.equal(ledger.createCount, 1);
+  assert.equal(replaced.sheetId, "sheet-1");
+  assert.equal(replaced.driveFolderId, "folder-1");
+  assert.equal((await temples.findById(existing.id))?.sheetId, "sheet-1");
+});

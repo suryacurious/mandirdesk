@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { GoogleConnection, MenuRefreshingGoogleTokenVault } from "../../../src/features/registration/google-connection";
-import type { GoogleAuthorization, GoogleAuthorizationResult } from "../../../src/types/integrations";
+import { GoogleSheetNotFoundError, type GoogleAuthorization, type GoogleAuthorizationResult } from "../../../src/types/integrations";
 import { MemoryGoogleTokenVault, MemoryTempleRepository } from "../../support/fakes";
 import { templeFixture } from "../../support/fixtures";
 
@@ -57,6 +57,41 @@ test("Google reconnect saves the matching account token and reuses setup", async
   assert.equal(result.sheetId, "sheet-1");
   assert.equal(await tokens.get(source.id), "refresh-token");
   assert.equal(completed, 1);
+});
+
+test("Google reconnect replaces a configured Sheet that no longer exists", async () => {
+  const temples = new MemoryTempleRepository();
+  const source = templeFixture();
+  source.sheetId = "missing-sheet";
+  await temples.create(source);
+  const tokens = new MemoryGoogleTokenVault();
+  let verifyCount = 0;
+  let replacementCount = 0;
+  const oauth = authorization({
+    templeId: source.id, groupChatId: source.groupChatId,
+    email: source.ownerEmail, refreshToken: "refresh-token",
+  });
+  const service = new GoogleConnection(
+    temples,
+    tokens,
+    {
+      completeGoogleSetup: async () => source,
+      replaceGoogleSetup: async () => {
+        replacementCount += 1;
+        source.sheetId = "replacement-sheet";
+        return source;
+      },
+    } as never,
+    oauth.fake,
+    { verify: async () => { if (verifyCount++ === 0) throw new GoogleSheetNotFoundError(); } },
+  );
+
+  const result = await service.complete("code", "state");
+
+  assert.equal(result.sheetId, "replacement-sheet");
+  assert.equal(replacementCount, 1);
+  assert.equal(verifyCount, 2);
+  assert.equal(await tokens.get(source.id), "refresh-token");
 });
 
 test("disconnect revokes Google authorization before deleting its stored token", async () => {

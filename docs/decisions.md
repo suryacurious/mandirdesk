@@ -242,7 +242,7 @@ Provider decisions made in sequence:
 - Existing Sheets retain historical rows and columns.
 - Dynamic configured fields add stable Sheet columns.
 - Every Sheet-dependent operation requires a token that can access the exact stored Sheet ID; token presence alone is insufficient.
-- OAuth failures and an inaccessible configured Sheet remove the unusable encrypted token and lock the group. Stored Sheet/folder identifiers remain for recovery through `/reconnect`.
+- OAuth failures and a definitive configured-Sheet 404 remove the unusable encrypted token and lock the group; transient Google/network failures do not. `/reconnect` reuses an accessible stored Sheet or creates and persists a blank replacement after a definitive 404. Historical MongoDB receipts are not backfilled automatically.
 - Every token-vault write or delete owns Telegram command synchronization. Callers must not duplicate token mutation and menu refresh logic.
 - Save `Added By` with each confirmed entry.
 

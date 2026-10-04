@@ -1,4 +1,4 @@
-import type { CommandMenu, GoogleAuthorization, GoogleLedgerAccess, GoogleTokenVault } from "../../types/integrations";
+import { GoogleSheetNotFoundError, type CommandMenu, type GoogleAuthorization, type GoogleLedgerAccess, type GoogleTokenVault } from "../../types/integrations";
 import type { TempleRepository } from "../../types/storage";
 import type { Temple } from "../../types/receipt";
 import type { Registration } from "./registration";
@@ -52,12 +52,20 @@ export class GoogleConnection {
     if (!result.refreshToken) {
       throw new Error("Google did not provide a refresh token. Revoke the prior grant and try /reconnect again");
     }
+    const needsFirstLedger = !temple.sheetId;
     await this.tokens.put(temple.id, result.refreshToken);
     try {
-      const connected = await this.registration.completeGoogleSetup(temple);
-      await this.access.verify(connected);
-      // A new registration had no Sheet when the token was first saved.
-      await this.tokens.put(connected.id, result.refreshToken);
+      let connected = await this.registration.completeGoogleSetup(temple);
+      try {
+        await this.access.verify(connected);
+      } catch (error) {
+        if (!(error instanceof GoogleSheetNotFoundError)) throw error;
+        connected = await this.registration.replaceGoogleSetup(connected);
+        await this.access.verify(connected);
+      }
+      // A new registration had no Sheet when the token was first saved, so its
+      // first vault write left the command menu locked.
+      if (needsFirstLedger) await this.tokens.put(connected.id, result.refreshToken);
       return connected;
     } catch (error) {
       await this.commands.syncGroup(temple.groupChatId, "locked").catch(() => undefined);
