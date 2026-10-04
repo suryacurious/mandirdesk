@@ -2,6 +2,7 @@ import type { MiddlewareFn } from "grammy";
 import type { AppContext } from "../context";
 import type { AppDependencies } from "../../dependencies";
 import { VaultUnavailableError } from "../../platform/google/token-vault";
+import { GoogleAuthorizationRequiredError } from "../../types/integrations";
 
 export function isGroupChat(ctx: AppContext): boolean {
   return ctx.chat?.type === "group" || ctx.chat?.type === "supergroup";
@@ -38,6 +39,14 @@ export function requireAllowedAction(deps: AppDependencies, policy = new AccessP
       return;
     }
 
+    const command = ctx.msg?.text?.trim().split(/\s+/, 1)[0]?.toLowerCase() ?? "";
+    const callback = ctx.callbackQuery?.data ?? "";
+    const action: AccessAction = command === "/help" || command.startsWith("/help@")
+      ? "show_help"
+      : command === "/reconnect" || command.startsWith("/reconnect@") || callback === "menu:reconnect"
+        ? "google_reconnect"
+        : "use_bot";
+
     let refreshToken: string | undefined;
     try { refreshToken = await deps.googleTokens.get(temple.id); }
     catch (error) {
@@ -47,7 +56,12 @@ export function requireAllowedAction(deps: AppDependencies, policy = new AccessP
       }
       throw error;
     }
-    const locks: AccessLock[] = !refreshToken || !temple.sheetId ? ["google_auth_required"] : [];
+    let connectionFailure: "authorization" | "sheet" | undefined = !refreshToken || !temple.sheetId ? "authorization" : undefined;
+    if (!connectionFailure && action === "use_bot") {
+      try { await deps.googleAccess.verify(temple); }
+      catch (error) { connectionFailure = error instanceof GoogleAuthorizationRequiredError ? "authorization" : "sheet"; }
+    }
+    const locks: AccessLock[] = connectionFailure ? ["google_auth_required"] : [];
     if (locks.length === 0) { await next(); return; }
 
     let role: AccessRole = "member";
@@ -55,13 +69,6 @@ export function requireAllowedAction(deps: AppDependencies, policy = new AccessP
       const member = await ctx.api.getChatMember(ctx.chat.id, ctx.from.id);
       if (isAdministratorStatus(member.status)) role = "administrator";
     } catch { /* Fail closed as a normal member. */ }
-    const command = ctx.msg?.text?.trim().split(/\s+/, 1)[0]?.toLowerCase() ?? "";
-    const callback = ctx.callbackQuery?.data ?? "";
-    const action: AccessAction = command === "/help" || command.startsWith("/help@")
-      ? "show_help"
-      : command === "/reconnect" || command.startsWith("/reconnect@") || callback === "menu:reconnect"
-        ? "google_reconnect"
-        : "use_bot";
     if (policy.allows(role, action, locks)) { await next(); return; }
 
     await deps.commandMenu.syncGroup(String(ctx.chat.id), "locked").catch(() => undefined);
@@ -69,10 +76,14 @@ export function requireAllowedAction(deps: AppDependencies, policy = new AccessP
     if (ctx.callbackQuery) {
       const messageId = ctx.callbackQuery.message?.message_id;
       if (messageId) await ctx.api.editMessageReplyMarkup(ctx.chat.id, messageId, { reply_markup: { inline_keyboard: [] } }).catch(() => undefined);
-      await ctx.answerCallbackQuery({ text: role === "administrator" ? "Run /reconnect to authorize Google." : "Ask an admin to reconnect Google." });
+      await ctx.answerCallbackQuery({ text: connectionFailure === "sheet"
+        ? "The configured Google Sheet is unavailable. Ask an admin to reconnect."
+        : role === "administrator" ? "Run /reconnect to authorize Google." : "Ask an admin to reconnect Google." });
       return;
     }
-    await ctx.reply(role === "administrator"
+    await ctx.reply(connectionFailure === "sheet"
+      ? "The configured Google Sheet is unavailable to this account. Restore or share it, then run /reconnect."
+      : role === "administrator"
       ? "Google authorization is required. Run /reconnect with the configured administrator account."
       : "MandirDesk is locked until reauthorized. Ask your group administrator to run /reconnect.");
   };

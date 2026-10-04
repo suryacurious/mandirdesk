@@ -1,8 +1,15 @@
 import type { Receipt, ReceiptDraft, StatusReport, Temple } from "../../types/receipt";
 import { activeFields, missingRequiredFields } from "../../types/receipt-fields";
+import { GoogleAuthorizationRequiredError } from "../../types/integrations";
 
 export function escapeHtml(value: unknown): string {
   return String(value).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+}
+
+export function sheetOperationFailure(error: unknown, fallback: string): string {
+  return error instanceof GoogleAuthorizationRequiredError
+    ? "Google authorization has expired. Ask a group administrator to run /reconnect."
+    : fallback;
 }
 
 export type CommandPanelState = "unregistered" | "locked" | "connected";

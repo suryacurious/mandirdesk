@@ -15,6 +15,7 @@ import { AccessPolicy, isAdministratorStatus, requireAllowedAction } from "../..
 import { commandPanelKeyboard, fieldSettingsKeyboard, reorderSettingsKeyboard, settingsKeyboard, statusKeyboard } from "../../src/telegram/interactions/keyboards";
 import { formatStatus, reorderSettingsText } from "../../src/telegram/interactions/messages";
 import type { Temple } from "../../src/types/receipt";
+import { templeFixture } from "../support/fixtures";
 
 const dependencies = {} as AppDependencies;
 
@@ -104,6 +105,32 @@ test("unregistered group commands replace stale Telegram menu scopes", async () 
   await requireAllowedAction(deps)(raw, async () => { continued += 1; });
   assert.equal(synchronized, "-1001");
   assert.equal(continued, 1);
+});
+
+test("Google gate blocks a token whose configured Sheet is inaccessible", async () => {
+  let continued = 0;
+  let menuState = "";
+  const replies: string[] = [];
+  const source = templeFixture();
+  const deps = {
+    temples: { findByGroupChatId: async () => source },
+    googleTokens: { get: async () => "token" },
+    googleAccess: { verify: async () => { throw new Error("Requested entity was not found"); } },
+    commandMenu: { syncGroup: async (_group: string, state: string) => { menuState = state; } },
+    conversations: { delete: async () => undefined },
+  } as unknown as AppDependencies;
+  const raw = context("group", 7);
+  Object.assign(raw, {
+    msg: { text: "/status", message_id: 1 },
+    api: { getChatMember: async () => ({ status: "member" }) },
+    reply: async (text: string) => { replies.push(text); return {}; },
+  });
+
+  await requireAllowedAction(deps)(raw, async () => { continued += 1; });
+
+  assert.equal(continued, 0);
+  assert.equal(menuState, "locked");
+  assert.match(replies[0] ?? "", /configured Google Sheet is unavailable/);
 });
 
 test("help remains useful to every user before registration", async () => {

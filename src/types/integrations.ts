@@ -8,10 +8,27 @@ export interface Ledger {
   snapshot(temple: Temple): Promise<LedgerSnapshot>;
 }
 
+export interface GoogleLedgerAccess {
+  verify(temple: Temple): Promise<void>;
+}
+
+export type GroupMenuState = "unregistered" | "locked" | "connected";
+export interface CommandMenu {
+  syncGroup(groupChatId: string, state: GroupMenuState): Promise<void>;
+  clearMemberOverride(groupChatId: string, userId: string): Promise<void>;
+}
+
 export interface GoogleTokenVault {
   get(templeId: string): Promise<string | undefined>;
   put(templeId: string, refreshToken: string): Promise<void>;
   delete(templeId: string): Promise<void>;
+}
+
+export class GoogleAuthorizationRequiredError extends Error {
+  constructor(cause?: unknown) {
+    super("Google authorization is required", cause === undefined ? undefined : { cause });
+    this.name = "GoogleAuthorizationRequiredError";
+  }
 }
 
 export interface GoogleAuthorizationResult {

@@ -263,6 +263,9 @@ export class TelegramSimulator {
         put: async () => { this.connected = true; },
         delete: async () => { this.connected = false; },
       },
+      googleAccess: { verify: async () => {
+        if (!this.connected || !this.temple?.sheetId) throw new Error("Google Sheet unavailable");
+      } },
       googleConnection: {
         authorizationUrl: () => "https://example.test/google-authorize",
         complete: async () => this.temple!,

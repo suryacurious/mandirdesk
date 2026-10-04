@@ -1,4 +1,6 @@
 import type { Api } from "grammy";
+import type { CommandMenu, GroupMenuState } from "../types/integrations";
+export type { CommandMenu, GroupMenuState } from "../types/integrations";
 
 const HELP_COMMAND = { command: "help", description: "Available commands" } as const;
 const REGISTER_COMMAND = { command: "register", description: "Register this temple group" } as const;
@@ -12,13 +14,6 @@ export const REGISTERED_PUBLIC_COMMANDS = [
   { command: "status", description: "Daily totals and 7-day graph" },
   { command: "query", description: "Ask a question about the ledger" },
 ] as const;
-export type GroupMenuState = "unregistered" | "locked" | "connected";
-
-export interface CommandMenu {
-  syncGroup(groupChatId: string, state: GroupMenuState): Promise<void>;
-  clearMemberOverride(groupChatId: string, userId: string): Promise<void>;
-}
-
 export class TelegramCommandMenu implements CommandMenu {
   constructor(private readonly api: Api) {}
 

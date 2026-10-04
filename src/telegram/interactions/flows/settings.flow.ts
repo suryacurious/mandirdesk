@@ -3,7 +3,7 @@ import type { AppDependencies } from "../../../dependencies";
 import { FieldInputError } from "../../../features/settings/field-settings";
 import { askFieldType } from "../field-input";
 import { askText, type ConversationHandle } from "../guided-input";
-import { escapeHtml } from "../messages";
+import { escapeHtml, sheetOperationFailure } from "../messages";
 
 export function addSettingsFieldFlow(deps: AppDependencies) {
   return async (conversation: ConversationHandle, ctx: Context): Promise<void> => {
@@ -21,7 +21,7 @@ export function addSettingsFieldFlow(deps: AppDependencies) {
       await ctx.reply(`✅ ${escapeHtml(label)} added.`, { parse_mode: "HTML" });
     } catch (error) {
       console.error("Schema field creation failed", error instanceof Error ? error.message : "unknown error");
-      await ctx.reply(error instanceof FieldInputError ? error.message : "Could not add the field. Please try again.");
+      await ctx.reply(error instanceof FieldInputError ? error.message : sheetOperationFailure(error, "Could not add the field. Please try again."));
     }
   };
 }
@@ -40,7 +40,7 @@ export function editSettingsFieldFlow(deps: AppDependencies) {
         await ctx.reply("✅ Field type updated.");
       } catch (error) {
         console.error("Schema field type edit failed", error instanceof Error ? error.message : "unknown error");
-        await ctx.reply(error instanceof FieldInputError ? error.message : "Could not update the field. Please try again.");
+        await ctx.reply(error instanceof FieldInputError ? error.message : sheetOperationFailure(error, "Could not update the field. Please try again."));
       }
       return;
     }
@@ -57,7 +57,7 @@ export function editSettingsFieldFlow(deps: AppDependencies) {
       await ctx.reply("✅ Field updated.");
     } catch (error) {
       console.error("Schema field edit failed", error instanceof Error ? error.message : "unknown error");
-      await ctx.reply(error instanceof FieldInputError ? error.message : "Could not update the field. Please try again.");
+      await ctx.reply(error instanceof FieldInputError ? error.message : sheetOperationFailure(error, "Could not update the field. Please try again."));
     }
   };
 }

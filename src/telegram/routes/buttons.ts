@@ -6,7 +6,7 @@ import {
   draftKeyboard, fieldPickerKeyboard, fieldSettingsKeyboard, settingsKeyboard,
   reorderSettingsKeyboard, statusKeyboard,
 } from "../interactions/keyboards";
-import { escapeHtml, formatDraft, formatStatus, reorderSettingsText, settingsText } from "../interactions/messages";
+import { escapeHtml, formatDraft, formatStatus, reorderSettingsText, settingsText, sheetOperationFailure } from "../interactions/messages";
 import { disableDraftKeyboards, dismissStaleConversationSkip, staleConversationSkip } from "../interactions/cleanup";
 import { CONVERSATIONS, type ConversationName } from "../interactions/registry";
 import { buttonData, buttonPattern } from "../interactions/button-data";
@@ -115,7 +115,7 @@ export function callbacks(deps: AppDependencies): Composer<AppContext> {
       console.error("Receipt confirmation failed", error instanceof Error ? error.message : "unknown error");
       const message = error instanceof Error && error.message.startsWith("Missing required fields:")
         ? error.message
-        : "Could not save the receipt. Please try again.";
+        : sheetOperationFailure(error, "Could not save the receipt. Please try again.");
       await ctx.reply(message);
     }
   });
@@ -182,7 +182,7 @@ export function callbacks(deps: AppDependencies): Composer<AppContext> {
       });
     } catch (error) {
       console.error("Schema field reorder failed", error instanceof Error ? error.message : "unknown error");
-      await ctx.reply("Could not change the question order. Please try again.");
+      await ctx.reply(sheetOperationFailure(error, "Could not change the question order. Please try again."));
     }
   });
 
@@ -228,7 +228,7 @@ export function callbacks(deps: AppDependencies): Composer<AppContext> {
       await ctx.editMessageText(settingsText(configured), { parse_mode: "HTML", reply_markup: settingsKeyboard(configured) });
     } catch (error) {
       console.error("Schema field update failed", error instanceof Error ? error.message : "unknown error");
-      const message = error instanceof FieldInputError ? error.message : "Could not update the field. Please try again.";
+      const message = error instanceof FieldInputError ? error.message : sheetOperationFailure(error, "Could not update the field. Please try again.");
       await ctx.reply(message);
     }
   });
@@ -245,7 +245,7 @@ export function callbacks(deps: AppDependencies): Composer<AppContext> {
     } catch (error) {
       console.error("Schema field deletion failed", error instanceof Error ? error.message : "unknown error");
       await ctx.answerCallbackQuery({
-        text: error instanceof FieldInputError ? error.message : "Could not delete the field. Please try again.",
+        text: error instanceof FieldInputError ? error.message : sheetOperationFailure(error, "Could not delete the field. Please try again."),
       });
     }
   });

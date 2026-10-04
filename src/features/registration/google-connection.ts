@@ -1,7 +1,30 @@
-import type { GoogleAuthorization, GoogleTokenVault } from "../../types/integrations";
+import type { CommandMenu, GoogleAuthorization, GoogleLedgerAccess, GoogleTokenVault } from "../../types/integrations";
 import type { TempleRepository } from "../../types/storage";
 import type { Temple } from "../../types/receipt";
 import type { Registration } from "./registration";
+
+/** Keeps Telegram command scopes aligned with every persisted credential change. */
+export class MenuRefreshingGoogleTokenVault implements GoogleTokenVault {
+  constructor(
+    private readonly stored: GoogleTokenVault,
+    private readonly temples: TempleRepository,
+    private readonly commands: CommandMenu,
+  ) {}
+
+  get(templeId: string): Promise<string | undefined> { return this.stored.get(templeId); }
+
+  async put(templeId: string, refreshToken: string): Promise<void> {
+    await this.stored.put(templeId, refreshToken);
+    const temple = await this.temples.findById(templeId);
+    if (temple) await this.commands.syncGroup(temple.groupChatId, temple.sheetId ? "connected" : "locked").catch(() => undefined);
+  }
+
+  async delete(templeId: string): Promise<void> {
+    await this.stored.delete(templeId);
+    const temple = await this.temples.findById(templeId);
+    if (temple) await this.commands.syncGroup(temple.groupChatId, "locked").catch(() => undefined);
+  }
+}
 
 /** Connects a temple to Google without knowing how OAuth or HTTP works. */
 export class GoogleConnection {
@@ -10,6 +33,8 @@ export class GoogleConnection {
     private readonly tokens: GoogleTokenVault,
     private readonly registration: Registration,
     private readonly authorization: GoogleAuthorization,
+    private readonly access: GoogleLedgerAccess = { verify: async () => undefined },
+    private readonly commands: CommandMenu = { syncGroup: async () => undefined, clearMemberOverride: async () => undefined },
   ) {}
 
   authorizationUrl(temple: Pick<Temple, "id" | "groupChatId" | "ownerEmail">, userId: string): string {
@@ -28,7 +53,16 @@ export class GoogleConnection {
       throw new Error("Google did not provide a refresh token. Revoke the prior grant and try /reconnect again");
     }
     await this.tokens.put(temple.id, result.refreshToken);
-    return this.registration.completeGoogleSetup(temple);
+    try {
+      const connected = await this.registration.completeGoogleSetup(temple);
+      await this.access.verify(connected);
+      // A new registration had no Sheet when the token was first saved.
+      await this.tokens.put(connected.id, result.refreshToken);
+      return connected;
+    } catch (error) {
+      await this.commands.syncGroup(temple.groupChatId, "locked").catch(() => undefined);
+      throw error;
+    }
   }
 
   async disconnect(templeId: string): Promise<void> {

@@ -3,7 +3,8 @@ import type { ConversationFlavor } from "@grammyjs/conversations";
 import type { AppDependencies } from "../dependencies";
 import type { ReceiptDraft, Temple } from "../types/receipt";
 import { commandPanelKeyboard, draftKeyboard, googleAuthorizationKeyboard, settingsKeyboard, statusKeyboard } from "./interactions/keyboards";
-import { commandPanelText, formatDraft, formatReceipt, formatStatus, queryAnswerForTelegram, settingsText } from "./interactions/messages";
+import { commandPanelText, formatDraft, formatReceipt, formatStatus, queryAnswerForTelegram, settingsText, sheetOperationFailure } from "./interactions/messages";
+import { GoogleAuthorizationRequiredError } from "../types/integrations";
 import { CONVERSATIONS, type ConversationName } from "./interactions/registry";
 import { parseReceiptPayload } from "../platform/qr";
 import { VaultUnavailableError } from "../platform/google/token-vault";
@@ -67,17 +68,20 @@ export class GroupContext extends BotContext {
       return this.reply(commands.join("\n"));
     }
     let connected = false;
-    try { connected = Boolean(temple.sheetId && await this.deps.googleTokens.get(temple.id)); }
+    try {
+      connected = Boolean(temple.sheetId && await this.deps.googleTokens.get(temple.id));
+      if (connected) await this.deps.googleAccess.verify(temple);
+    }
     catch (error) {
       if (error instanceof VaultUnavailableError) return this.reply("Credential storage is temporarily unavailable. Please try again shortly.");
-      throw error;
+      connected = false;
     }
     const state = connected ? "connected" : "locked";
     await this.deps.commandMenu.syncGroup(this.chatId, state).catch((error: unknown) => {
       console.error("Telegram command menu refresh failed", error instanceof Error ? error.message : "unknown error");
     });
     if (!connected) return this.reply(admin
-      ? "Google authorization is required. Run /reconnect with the configured administrator account."
+      ? "Google or the configured Sheet is unavailable. Restore access if needed, then run /reconnect with the configured administrator account."
       : "MandirDesk is locked until reauthorized. Ask your group administrator to run /reconnect.");
     const commands = [
       "/adddetails — guided receipt entry",
@@ -115,7 +119,6 @@ export class GroupContext extends BotContext {
     const temple = await this.temple();
     if (!temple) return this.reply("This group is not registered.");
     await this.deps.googleConnection.disconnect(temple.id);
-    await this.deps.commandMenu.syncGroup(this.chatId, "locked").catch(() => undefined);
     return this.reply(commandPanelText("locked", true), { reply_markup: commandPanelKeyboard("locked", true)! });
   }
 
@@ -149,7 +152,7 @@ export class GroupContext extends BotContext {
       return this.reply(rendered.html, { parse_mode: "HTML" }).catch(() => this.reply(rendered.plain));
     } catch (error) {
       console.error("Ledger query failed", error instanceof Error ? error.message : "unknown error");
-      return this.reply("I couldn't query the ledger right now. Please try again.");
+      return this.reply(sheetOperationFailure(error, "I couldn't query the ledger right now. Please try again."));
     }
   }
 
@@ -183,6 +186,14 @@ export class PrivateContext extends BotContext {
       throw error;
     }
     if (!token) return this.reply("Receipt access is locked. Ask the group administrator to reauthorize Google.");
+    const temple = await this.deps.temples.findById(parsed.templeId);
+    if (!temple) return this.reply("This receipt could not be found.");
+    try { await this.deps.googleAccess.verify(temple); }
+    catch (error) {
+      return this.reply(error instanceof GoogleAuthorizationRequiredError
+        ? "Receipt access is locked. Ask the group administrator to run /reconnect."
+        : "Receipt access is locked because the configured Google Sheet is unavailable. Ask the group administrator to restore access and reconnect.");
+    }
     const delivered = await this.deps.receiptDelivery.deliver(parsed.templeId, parsed.receiptCode, this.chatId);
     if (!delivered) return this.reply("This receipt could not be found.");
     return this.reply(formatReceipt(delivered.temple, delivered.receipt), { parse_mode: "HTML" });

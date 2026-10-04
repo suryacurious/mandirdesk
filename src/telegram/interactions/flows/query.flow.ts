@@ -1,7 +1,7 @@
 import type { Context } from "grammy";
 import type { AppDependencies } from "../../../dependencies";
 import { askText, type ConversationHandle } from "../guided-input";
-import { queryAnswerForTelegram } from "../messages";
+import { queryAnswerForTelegram, sheetOperationFailure } from "../messages";
 
 export function queryFlow(deps: AppDependencies) {
   return async (conversation: ConversationHandle, ctx: Context): Promise<void> => {
@@ -18,7 +18,7 @@ export function queryFlow(deps: AppDependencies) {
       await ctx.reply(rendered.html, { parse_mode: "HTML" }).catch(() => ctx.reply(rendered.plain));
     } catch (error) {
       console.error("Ledger query failed", error instanceof Error ? error.message : "unknown error");
-      await ctx.reply("I couldn't query the ledger right now. Please try again.");
+      await ctx.reply(sheetOperationFailure(error, "I couldn't query the ledger right now. Please try again."));
     }
   };
 }

@@ -27,3 +27,24 @@ export function isInvalidGoogleGrant(error: unknown): boolean {
     || candidate.code === "invalid_grant"
     || /invalid_grant/i.test(candidate.message);
 }
+
+export function isGoogleAuthorizationFailure(error: unknown): boolean {
+  if (isInvalidGoogleGrant(error)) return true;
+  if (!error || typeof error !== "object") return false;
+  const candidate = error as {
+    code?: string | number;
+    response?: { status?: number; data?: { error?: string | { errors?: Array<{ reason?: string }> }; error_description?: string } };
+    errors?: Array<{ reason?: string }>;
+    message?: string;
+  };
+  const reasons = [
+    ...(candidate.errors ?? []),
+    ...(typeof candidate.response?.data?.error === "object" ? candidate.response.data.error.errors ?? [] : []),
+  ].map(({ reason }) => reason);
+  return candidate.code === 401
+    || candidate.code === "401"
+    || candidate.response?.status === 401
+    || reasons.some((reason) => reason === "authError" || reason === "invalidCredentials" || reason === "insufficientPermissions")
+    || /invalid credentials|login required|insufficient authentication scopes/i.test(candidate.message ?? "")
+    || /invalid credentials|login required|insufficient authentication scopes/i.test(candidate.response?.data?.error_description ?? "");
+}

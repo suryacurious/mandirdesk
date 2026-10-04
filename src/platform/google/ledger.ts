@@ -1,8 +1,8 @@
 import { google } from "googleapis";
 import type { AppConfig } from "../../types/config";
-import type { GoogleTokenVault, Ledger } from "../../types/integrations";
+import { GoogleAuthorizationRequiredError, type GoogleLedgerAccess, type GoogleTokenVault, type Ledger } from "../../types/integrations";
 import type { LedgerSnapshot, Receipt, ReceiptFieldDefinition, Temple } from "../../types/receipt";
-import { createGoogleAuth, isInvalidGoogleGrant } from "./authentication";
+import { createGoogleAuth, isGoogleAuthorizationFailure } from "./authentication";
 
 function columnName(index: number): string {
   let result = "";
@@ -397,9 +397,14 @@ export class GoogleLedgerClient {
     ));
     return { rows };
   }
+
+  async verifyAccess(sheetId: string): Promise<void> {
+    await this.authSession.ready();
+    await this.sheets.spreadsheets.get({ spreadsheetId: sheetId, fields: "spreadsheetId" });
+  }
 }
 
-export class GoogleLedger implements Ledger {
+export class GoogleLedger implements Ledger, GoogleLedgerAccess {
   constructor(
     private readonly config: AppConfig["google"],
     private readonly timezone: string,
@@ -413,19 +418,24 @@ export class GoogleLedger implements Ledger {
   markDelivered(temple: Temple, receiptCode: string): Promise<void> { return this.run(temple, (client) => client.markDelivered(temple, receiptCode)); }
   synchronizeSchema(temple: Temple): Promise<void> { return this.run(temple, (client) => client.synchronizeSchema(temple)); }
   snapshot(temple: Temple): Promise<LedgerSnapshot> { return this.run(temple, (client) => client.snapshot(temple)); }
+  verify(temple: Temple): Promise<void> {
+    if (!temple.sheetId) return Promise.reject(new Error("The temple does not have a configured Google Sheet"));
+    return this.run(temple, (client) => client.verifyAccess(temple.sheetId));
+  }
 
   private async run<T>(temple: Temple, action: (client: GoogleLedgerClient) => Promise<T>): Promise<T> {
     try {
       const refreshToken = await this.tokens.get(temple.id);
-      if (!refreshToken) throw new Error("GOOGLE_AUTH_REQUIRED");
+      if (!refreshToken) throw new GoogleAuthorizationRequiredError();
       const client = new GoogleLedgerClient(
         this.config, this.timezone, refreshToken, (rotated) => this.tokens.put(temple.id, rotated),
       );
       return await action(client);
     }
     catch (error) {
-      if (isInvalidGoogleGrant(error)) {
+      if (isGoogleAuthorizationFailure(error)) {
         await this.tokens.delete(temple.id).catch(() => undefined);
+        throw new GoogleAuthorizationRequiredError(error);
       }
       throw error;
     }

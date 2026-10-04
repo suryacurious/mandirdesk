@@ -44,6 +44,7 @@ export class FakeLedger implements Ledger {
   async markDelivered(): Promise<void> { this.deliveredCount += 1; }
   async synchronizeSchema(): Promise<void> { this.schemaSyncCount += 1; }
   async snapshot() { return { rows: [["Amount"], [100]] }; }
+  async verify(): Promise<void> {}
 }
 
 export class MemoryGoogleTokenVault implements GoogleTokenVault {

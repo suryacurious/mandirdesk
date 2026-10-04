@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { GoogleConnection } from "../../../src/features/registration/google-connection";
+import { GoogleConnection, MenuRefreshingGoogleTokenVault } from "../../../src/features/registration/google-connection";
 import type { GoogleAuthorization, GoogleAuthorizationResult } from "../../../src/types/integrations";
 import { MemoryGoogleTokenVault, MemoryTempleRepository } from "../../support/fakes";
 import { templeFixture } from "../../support/fixtures";
@@ -84,4 +84,21 @@ test("failed Google revocation retains the stored token", async () => {
 
   await assert.rejects(service.disconnect(source.id), /Google unavailable/);
   assert.equal(await tokens.get(source.id), "refresh-token");
+});
+
+test("every stored-token change refreshes the group command lock", async () => {
+  const temples = new MemoryTempleRepository();
+  const source = templeFixture();
+  await temples.create(source);
+  const stored = new MemoryGoogleTokenVault();
+  const states: string[] = [];
+  const vault = new MenuRefreshingGoogleTokenVault(stored, temples, {
+    syncGroup: async (_group, state) => { states.push(state); },
+    clearMemberOverride: async () => undefined,
+  });
+
+  await vault.put(source.id, "token");
+  await vault.delete(source.id);
+
+  assert.deepEqual(states, ["connected", "locked"]);
 });

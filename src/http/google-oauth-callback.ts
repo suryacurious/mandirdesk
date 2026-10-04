@@ -20,7 +20,6 @@ export default async function handler(request: IncomingMessage, response: Server
       const state = url.searchParams.get("state");
       if (!code || !state) throw new Error("Google did not return a valid authorization response");
       const temple = await app.deps.googleConnection.complete(code, state);
-      await app.deps.commandMenu.syncGroup(temple.groupChatId, "connected").catch(() => undefined);
       await telegram.sendMessage(
         temple.groupChatId,
         `✅ Google authorization completed for ${temple.ownerEmail}.\n\n${commandPanelText("connected", false)}`,

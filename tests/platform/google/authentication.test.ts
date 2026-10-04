@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createGoogleAuth, isInvalidGoogleGrant } from "../../../src/platform/google/authentication";
+import { createGoogleAuth, isGoogleAuthorizationFailure, isInvalidGoogleGrant } from "../../../src/platform/google/authentication";
 import { readConfig } from "../../../src/config";
 
 test("Google OAuth uses the supplied group token and persists a rotated token", async () => {
@@ -10,6 +10,12 @@ test("Google OAuth uses the supplied group token and persists a rotated token", 
   client.emit("tokens", { refresh_token: "rotated-refresh-token" });
   await new Promise((resolve) => setImmediate(resolve));
   assert.deepEqual(saved, ["rotated-refresh-token"]);
+});
+
+test("Google authorization failures exclude missing or inaccessible Sheets", () => {
+  assert.equal(isGoogleAuthorizationFailure({ response: { status: 401 } }), true);
+  assert.equal(isGoogleAuthorizationFailure({ errors: [{ reason: "insufficientPermissions" }] }), true);
+  assert.equal(isGoogleAuthorizationFailure({ response: { status: 404 }, message: "Requested entity was not found" }), false);
 });
 
 test("invalid Google grants are recognized without classifying unrelated failures", () => {
